@@ -4,7 +4,7 @@ from app.models.account import UserAccount
 from app.models.announcement import Announcement, AnnouncementRead
 from app.models.application import Application
 from app.models.base import Base
-from app.models.contract import Contract, RoomStay
+from app.models.contract import Contract, ContractTransfer, RoomStay
 from app.models.facility import Floor, Room, Zone
 from app.models.history import AuditEvent, EntityVersion
 from app.models.incident import Incident, IncidentEvent
@@ -21,6 +21,7 @@ __all__ = [
     "Base",
     "BillResident",
     "Contract",
+    "ContractTransfer",
     "ElectricityTariff",
     "EntityVersion",
     "FinancialAdjustment",

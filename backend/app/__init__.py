@@ -23,11 +23,19 @@ def create_app(environment: str | None = None) -> Flask:
 
     from app.security.sessions import configure_session_security
     from app.modules.auth.routes import auth_blueprint
+    from app.modules.applications.routes import applications_blueprint
+    from app.modules.contracts.routes import contracts_blueprint
+    from app.modules.facilities.routes import facilities_blueprint
+    from app.modules.periods.routes import periods_blueprint
     from app.modules.students.routes import students_blueprint
 
     configure_session_security(app)
     app.register_blueprint(api_blueprint)
     app.register_blueprint(auth_blueprint)
+    app.register_blueprint(applications_blueprint)
+    app.register_blueprint(contracts_blueprint)
+    app.register_blueprint(facilities_blueprint)
+    app.register_blueprint(periods_blueprint)
     app.register_blueprint(students_blueprint)
 
     from app.api.errors import register_error_handlers

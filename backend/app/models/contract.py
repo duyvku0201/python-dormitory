@@ -1,8 +1,8 @@
 """Contracts and room assignment history."""
 
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, ForeignKeyConstraint, Index, String, Text, text
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKeyConstraint, Index, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -51,3 +51,31 @@ class RoomStay(UUIDPrimaryKey, TimestampMixin, Base):
     ends_on: Mapped[date | None] = mapped_column(Date)
     created_by: Mapped[object] = uuid_fk("user_accounts.id")
     ended_by: Mapped[object | None] = uuid_fk("user_accounts.id", nullable=True)
+
+
+class ContractTransfer(UUIDPrimaryKey, TimestampMixin, Base):
+    __tablename__ = "contract_transfers"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PENDING', 'APPROVED', 'REJECTED')",
+            name="ck_contract_transfers_status",
+        ),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_contract_transfers_reason"),
+        Index(
+            "uq_contract_transfers_pending_contract",
+            "contract_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+        Index("ix_contract_transfers_status_created_at", "status", "created_at"),
+    )
+
+    contract_id: Mapped[object] = uuid_fk("contracts.id")
+    from_room_id: Mapped[object] = uuid_fk("rooms.id")
+    to_room_id: Mapped[object] = uuid_fk("rooms.id")
+    requested_by: Mapped[object] = uuid_fk("user_accounts.id")
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="PENDING")
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[object | None] = uuid_fk("user_accounts.id", nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
