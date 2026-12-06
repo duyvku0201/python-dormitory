@@ -20,7 +20,15 @@ def create_app(environment: str | None = None) -> Flask:
 
     db.init_app(app)
     migrate.init_app(app, db)
+
+    from app.security.sessions import configure_session_security
+    from app.modules.auth.routes import auth_blueprint
+    from app.modules.students.routes import students_blueprint
+
+    configure_session_security(app)
     app.register_blueprint(api_blueprint)
+    app.register_blueprint(auth_blueprint)
+    app.register_blueprint(students_blueprint)
 
     from app.api.errors import register_error_handlers
 
