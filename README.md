@@ -15,20 +15,32 @@ Task 02 cung cấp Flask app factory, API health/error contract và pytest harne
 - Version control: Git và GitHub.
 - Không sử dụng Node.js, Prisma hoặc ORM ngoài hệ sinh thái Python.
 
-## Chạy backend
+## Môi trường Python
 
-Dùng Python 3.11 trở lên. Từ thư mục repository, tạo môi trường và cài dependency:
+Dùng Python 3.11 trở lên. Tạo `.venv` ở thư mục gốc để làm môi trường Python chung cho toàn dự án:
+
+```powershell
+python -m venv .venv
+.venv/Scripts/Activate.ps1
+```
+
+Backend có môi trường riêng tại `backend/.venv`; cài dependency backend và test vào môi trường này:
 
 ```powershell
 python -m venv backend/.venv
 backend/.venv/Scripts/python.exe -m pip install -e 'backend[test]'
 ```
 
-`backend/.env.example` ghi lại các biến môi trường backend; ứng dụng đọc environment của tiến trình và không tự nạp file `.env`. Health smoke chạy được mà không cần file cấu hình hoặc PostgreSQL khả dụng:
+## Chạy backend
+
+Chạy server từ thư mục `backend/` bằng Python trong môi trường backend riêng:
 
 ```powershell
-backend/.venv/Scripts/python.exe wsgi.py
+cd backend
+.venv/Scripts/python.exe wsgi.py
 ```
+
+`backend/.env.example` ghi lại các biến môi trường backend; ứng dụng đọc environment của tiến trình và tự nạp file `.env`. Health smoke chạy được mà không cần file cấu hình hoặc PostgreSQL khả dụng:
 
 Health endpoint: `GET http://127.0.0.1:5000/api/v1/health`. Local development dùng một PostgreSQL DSN local nếu không có `DATABASE_URL`; test config dùng riêng `TEST_DATABASE_URL` hoặc local PostgreSQL DSN mặc định. Test không tự chạy query hay migration trong Task 02.
 
