@@ -30,7 +30,7 @@ Terminal 1:
 
 ```powershell
 .venv/Scripts/python.exe -m pip install -e 'backend[test]'
-/.venv/Scripts/python.exe wsgi.py
+.venv/Scripts/python.exe wsgi.py
 ```
 
 `backend/.env.example` ghi lại các biến môi trường backend; ứng dụng đọc environment của tiến trình và tự nạp file `.env`.
@@ -38,7 +38,7 @@ Terminal 1:
 Terminal 2: Chạy tests từ `backend/`:
 
 ```powershell
-/.venv/Scripts/python.exe -m pytest -v
+.venv/Scripts/python.exe -m pytest -v
 ```
 
 
