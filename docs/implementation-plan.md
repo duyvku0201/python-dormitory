@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Trạng thái:** Đề xuất để người dùng duyệt; chưa bắt đầu implementation. Checklist task dùng checkbox để theo dõi.
+> **Trạng thái:** Implementation Plan đã được người dùng duyệt. Wave 0 (Tasks 01–02) hoàn tất; dừng tại đây và chờ xác nhận trước Wave 1.
 
 **Mục tiêu:** Xây dựng MVP quản lý ký túc xá theo thiết kế đã duyệt, có nghiệp vụ nội trú, hóa đơn, lịch sử dữ liệu và giao diện riêng, kèm kiểm thử/tiêu chí nghiệm thu cho từng module.
 
@@ -67,3 +67,9 @@ Task và file cụ thể ở [task-breakdown.md](task-breakdown.md); module test
 ## Thứ tự task chi tiết
 
 01 → 02 → 03 → 04 → (05 ∥ 06) → (07 ∥ 08) → 09 → 10 → 11 → 12; (13 ∥ 14) → 15 → (16 ∥ 17) → 18 → (19 ∥ 20 ∥ 21 ∥ 22 ∥ 23) → 24 → 25 → 26. Điều kiện chi tiết của từng task nằm trong [task-breakdown.md](task-breakdown.md).
+
+## Trạng thái triển khai
+
+- [x] Task 01 — Repo conventions and collaboration workflow
+- [x] Task 02 — Flask application and testing skeleton
+- [ ] Task 03 — Database schema and baseline migration (chưa bắt đầu; chờ xác nhận riêng của người dùng)

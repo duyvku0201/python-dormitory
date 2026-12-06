@@ -11,10 +11,16 @@
 
 ## Wave 0 — Nền dự án
 
+### Trạng thái
+
+- [x] Task 01 — Repo và quy ước cộng tác (hoàn tất, đã review)
+- [x] Task 02 — Flask skeleton, config và test harness (hoàn tất, tests và review đạt)
+- [ ] Task 03 — SQLAlchemy schema và baseline migration (chưa bắt đầu; chờ xác nhận riêng của người dùng)
+
 ### Task 01 — Repo và quy ước cộng tác
 **Owner:** A; **Review:** B. **Depends on:** —
 
-**Files:** Create `.gitignore`, `.env.example`, `CONTRIBUTING.md`,`Requirements.txt`; update `README.md`, `docs/git-workflow.md`.
+**Files:** Create `.gitignore`, `.env.example`, `CONTRIBUTING.md`; update `README.md`, `docs/git-workflow.md`.
 
 **Mục tiêu/kết quả:** Repo sạch, nhánh/PR/review/secrets/demo-data được quy định; môi trường local cấu hình an toàn.
 
