@@ -48,7 +48,7 @@ Không gộp format churn, tính năng không liên quan, secret hoặc dữ li�
 
 ## Merge/release
 
-- Merge qua PR đã review; tại Task 01 chọn squash hoặc merge commit và ghi cùng repository setting.
+- Merge qua PR đã review bằng **squash merge**. Cấu hình repository phải cho phép squash merge và tắt merge commit/rebase merge để setting khớp hướng dẫn này.
 - Resolve conflict trên feature branch; chạy lại tests bị ảnh hưởng sau rebase/merge.
 - Chỉ đánh dấu task plan hoàn tất khi có code, test, acceptance evidence và reviewer approval.
 - Tag demo `v0.x` sau phase gate; final MVP tag chỉ sau Tasks 24–26 và acceptance pass.

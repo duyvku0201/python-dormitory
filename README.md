@@ -4,7 +4,7 @@
 
 ## Trạng thái hiện tại
 
-Đây là giai đoạn phân tích và thiết kế. Tài liệu dưới đây là bản nháp để phê duyệt; chưa có Flask application, Python source code, dependency installation, database connection hoặc migration.
+Repository đang được triển khai theo các wave trong [implementation plan](docs/implementation-plan.md). Chưa có hướng dẫn chạy ứng dụng cho tới khi Flask skeleton ở Task 02 được thêm.
 
 ## Stack đã thống nhất
 
@@ -20,6 +20,10 @@
 Authentication và authorization; tài khoản/sinh viên; khu, tầng, phòng; đăng ký, phân phòng, hợp đồng và chuyển phòng; hóa đơn và thanh toán thủ công; sự cố; thông báo; dashboard; versioning, soft delete, restore, audit log, optimistic locking, transaction và tìm kiếm/lọc cơ bản.
 
 ## Tài liệu
+
+Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi thay đổi code. Tài liệu quy định source layout, naming, API/error handling, pytest, cấu hình an toàn và review. Quy trình nhánh/PR/merge chi tiết ở [docs/git-workflow.md](docs/git-workflow.md).
+
+Để cấu hình môi trường local, sao chép `.env.example` thành `.env` rồi thay placeholder bằng giá trị local của bạn. Không commit `.env`, database URL thật, credentials, database dump hoặc dữ liệu cá nhân. Giữ DB URL và secrets trong backend; frontend không kết nối trực tiếp tới PostgreSQL.
 
 1. [Project Overview](docs/01-project-overview.md)
 2. [Requirements Specification](docs/02-requirements.md)
