@@ -1,0 +1,59 @@
+# Local environment files. Keep only the safe, placeholder-only examples tracked.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Credentials and private keys
+credentials/
+**/credentials/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python runtime and test artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# Local tooling/editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# Database exports and local data containing real or unreviewed records.
+*.dump
+*.dump.gz
+*.backup
+*.bak
+*.sql.gz
+*.pgdump
+*.dump.sql
+backup-*.sql
+dump-*.sql
+*-export.sql
+dumps/
+database-dumps/
+**/dumps/
+**/database-dumps/
+data/
+exports/
+private-data/
+real-data/
+**/data/
+**/exports/
+**/private-data/
+**/real-data/
+*.egg-info/
