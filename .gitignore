@@ -56,3 +56,4 @@ real-data/
 **/exports/
 **/private-data/
 **/real-data/
+*.egg-info/
