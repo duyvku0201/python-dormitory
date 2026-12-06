@@ -24,40 +24,25 @@ python -m venv .venv
 .venv/Scripts/Activate.ps1
 ```
 
-Backend có môi trường riêng tại `backend/.venv`; cài dependency backend và test vào môi trường này:
+## Chạy test ở backend
+
+Terminal 1:
 
 ```powershell
-python -m venv backend/.venv
-backend/.venv/Scripts/python.exe -m pip install -e 'backend[test]'
+.venv/Scripts/python.exe -m pip install -e 'backend[test]'
+/.venv/Scripts/python.exe wsgi.py
 ```
 
-## Chạy backend
+`backend/.env.example` ghi lại các biến môi trường backend; ứng dụng đọc environment của tiến trình và tự nạp file `.env`.
 
-Chạy server từ thư mục `backend/` bằng Python trong môi trường backend riêng:
+Terminal 2: Chạy tests từ `backend/`:
 
 ```powershell
-cd backend
-.venv/Scripts/python.exe wsgi.py
+/.venv/Scripts/python.exe -m pytest -v
 ```
 
-`backend/.env.example` ghi lại các biến môi trường backend; ứng dụng đọc environment của tiến trình và tự nạp file `.env`. Health smoke chạy được mà không cần file cấu hình hoặc PostgreSQL khả dụng:
-
-Health endpoint: `GET http://127.0.0.1:5000/api/v1/health`. Local development dùng một PostgreSQL DSN local nếu không có `DATABASE_URL`; test config dùng riêng `TEST_DATABASE_URL` hoặc local PostgreSQL DSN mặc định. Test không tự chạy query hay migration trong Task 02.
-
-Chạy tests từ `backend/`:
-
-```powershell
-.venv/Scripts/python.exe -m pytest -q
-```
-
-Production yêu cầu `SECRET_KEY` và `DATABASE_URL` qua environment. Không commit `.env`, database URL thật, credentials, database dump hoặc dữ liệu cá nhân. Giữ DB URL và secrets trong backend; frontend không kết nối trực tiếp tới PostgreSQL.
-
-## Phạm vi MVP
-
-Authentication và authorization; tài khoản/sinh viên; khu, tầng, phòng; đăng ký, phân phòng, hợp đồng và chuyển phòng; hóa đơn và thanh toán thủ công; sự cố; thông báo; dashboard; versioning, soft delete, restore, audit log, optimistic locking, transaction và tìm kiếm/lọc cơ bản.
 
 ## Tài liệu
-
 Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi thay đổi code. Quy trình nhánh/PR/merge chi tiết ở [docs/git-workflow.md](docs/git-workflow.md).
 
 1. [Project Overview](docs/01-project-overview.md)
