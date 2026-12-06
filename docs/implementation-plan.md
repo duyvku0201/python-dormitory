@@ -72,4 +72,4 @@ Task và file cụ thể ở [task-breakdown.md](task-breakdown.md); module test
 
 - [x] Task 01 — Repo conventions and collaboration workflow
 - [x] Task 02 — Flask application and testing skeleton
-- [ ] Task 03 — Database schema and baseline migration (chưa bắt đầu; chờ xác nhận riêng của người dùng)
+- [x] Task 03 — Database schema and baseline migration (implementation and offline Alembic SQL verified; online PostgreSQL upgrade and second review pending)
