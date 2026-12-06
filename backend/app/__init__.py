@@ -1,14 +1,20 @@
 """Flask application package and factory."""
 
+from pathlib import Path
+
+from dotenv import load_dotenv
 from flask import Flask
 
 from app.api import api_blueprint
 from app.config import get_config
 from app.extensions import db, migrate
 
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
 
 def create_app(environment: str | None = None) -> Flask:
     """Create the API application without opening a database connection."""
+    load_dotenv(dotenv_path=ENV_FILE, override=False)
     app = Flask(__name__)
     app.config.from_object(get_config(environment))
 

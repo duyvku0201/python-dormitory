@@ -27,8 +27,7 @@ backend/.venv/Scripts/python.exe -m pip install -e 'backend[test]'
 `backend/.env.example` ghi lại các biến môi trường backend; ứng dụng đọc environment của tiến trình và không tự nạp file `.env`. Health smoke chạy được mà không cần file cấu hình hoặc PostgreSQL khả dụng:
 
 ```powershell
-cd backend
-.venv/Scripts/python.exe wsgi.py
+backend/.venv/Scripts/python.exe wsgi.py
 ```
 
 Health endpoint: `GET http://127.0.0.1:5000/api/v1/health`. Local development dùng một PostgreSQL DSN local nếu không có `DATABASE_URL`; test config dùng riêng `TEST_DATABASE_URL` hoặc local PostgreSQL DSN mặc định. Test không tự chạy query hay migration trong Task 02.
