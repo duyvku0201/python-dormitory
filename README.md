@@ -4,7 +4,7 @@
 
 ## Trạng thái hiện tại
 
-Đây là giai đoạn phân tích và thiết kế. Tài liệu dưới đây là bản nháp để phê duyệt; chưa có Flask application, Python source code, dependency installation, database connection hoặc migration.
+Task 02 cung cấp Flask app factory, API health/error contract và pytest harness. Domain/schema/migration implementation nằm ở các task sau.
 
 ## Stack đã thống nhất
 
@@ -15,11 +15,39 @@
 - Version control: Git và GitHub.
 - Không sử dụng Node.js, Prisma hoặc ORM ngoài hệ sinh thái Python.
 
+## Chạy backend
+
+Dùng Python 3.11 trở lên. Từ thư mục repository, tạo môi trường và cài dependency:
+
+```powershell
+python -m venv backend/.venv
+backend/.venv/Scripts/python.exe -m pip install -e 'backend[test]'
+```
+
+`backend/.env.example` ghi lại các biến môi trường backend; ứng dụng đọc environment của tiến trình và không tự nạp file `.env`. Health smoke chạy được mà không cần file cấu hình hoặc PostgreSQL khả dụng:
+
+```powershell
+cd backend
+.venv/Scripts/python.exe wsgi.py
+```
+
+Health endpoint: `GET http://127.0.0.1:5000/api/v1/health`. Local development dùng một PostgreSQL DSN local nếu không có `DATABASE_URL`; test config dùng riêng `TEST_DATABASE_URL` hoặc local PostgreSQL DSN mặc định. Test không tự chạy query hay migration trong Task 02.
+
+Chạy tests từ `backend/`:
+
+```powershell
+.venv/Scripts/python.exe -m pytest -q
+```
+
+Production yêu cầu `SECRET_KEY` và `DATABASE_URL` qua environment. Không commit `.env`, database URL thật, credentials, database dump hoặc dữ liệu cá nhân. Giữ DB URL và secrets trong backend; frontend không kết nối trực tiếp tới PostgreSQL.
+
 ## Phạm vi MVP
 
 Authentication và authorization; tài khoản/sinh viên; khu, tầng, phòng; đăng ký, phân phòng, hợp đồng và chuyển phòng; hóa đơn và thanh toán thủ công; sự cố; thông báo; dashboard; versioning, soft delete, restore, audit log, optimistic locking, transaction và tìm kiếm/lọc cơ bản.
 
 ## Tài liệu
+
+Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi thay đổi code. Quy trình nhánh/PR/merge chi tiết ở [docs/git-workflow.md](docs/git-workflow.md).
 
 1. [Project Overview](docs/01-project-overview.md)
 2. [Requirements Specification](docs/02-requirements.md)
@@ -43,4 +71,4 @@ Authentication và authorization; tài khoản/sinh viên; khu, tầng, phòng; 
 
 ## Phê duyệt
 
-Chỉ bắt đầu triển khai sau khi người dùng phê duyệt toàn bộ thiết kế.
+Thiết kế nền được triển khai theo task breakdown; business schema và migration vẫn cần approval/review theo kế hoạch.
