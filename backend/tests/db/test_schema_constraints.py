@@ -16,6 +16,7 @@ EXPECTED_TABLES = {
     "electricity_tariffs",
     "applications",
     "contracts",
+    "contract_transfers",
     "room_stays",
     "invoices",
     "meter_readings",
@@ -34,6 +35,30 @@ EXPECTED_TABLES = {
 
 def test_schema_contains_all_erd_tables():
     assert set(Base.metadata.tables) == EXPECTED_TABLES
+
+
+def test_contract_transfer_requests_have_dedicated_persistence():
+    table = Base.metadata.tables["contract_transfers"]
+    checks = [str(item.sqltext) for item in table.constraints if isinstance(item, CheckConstraint)]
+    assert any("PENDING" in check and "APPROVED" in check and "REJECTED" in check for check in checks)
+    assert any(
+        {column.name for column in index.columns} == {"contract_id"}
+        and index.unique
+        and index.dialect_options["postgresql"].get("where") is not None
+        for index in table.indexes
+    )
+
+
+def test_contract_transfer_foreign_keys_are_declared_once_per_column():
+    table = Base.metadata.tables["contract_transfers"]
+
+    for column_name in ("contract_id", "from_room_id", "to_room_id"):
+        matching = [
+            constraint
+            for constraint in table.foreign_key_constraints
+            if {column.name for column in constraint.columns} == {column_name}
+        ]
+        assert len(matching) == 1
 
 
 def test_primary_keys_are_postgresql_uuids_and_foreign_keys_restrict_deletes():

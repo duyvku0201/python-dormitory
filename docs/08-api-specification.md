@@ -31,10 +31,11 @@
 | POST | `/applications/{id}/reject` | Reject with required reason | Admin/Manager |
 | POST | `/applications/{id}/cancel` | Student cancels before approval | Owner Student |
 | POST | `/contracts/{id}/transfer-requests` | Request room move | Owner Student |
+| GET | `/transfer-requests` | List pending or filtered transfer requests | Admin/Manager |
 | POST | `/transfer-requests/{id}/approve` | Move assignment/update contract | Admin/Manager |
 | POST | `/transfer-requests/{id}/reject` | Reject transfer with reason | Admin/Manager |
 | POST | `/contracts/{id}/confirm-cancel` | Confirm unpaid 7-day cancellation | Admin/Manager |
-| POST | `/contracts/{id}/checkout` | Confirm checkout/end contract | Admin/Manager |
+| POST | `/contracts/{id}/checkout` | Confirm checkout/end contract; closing meter cannot decrease below the latest applicable reading | Admin/Manager |
 | POST | `/contracts/{id}/terminate` | End for violation with reason/effective date | Admin/Manager |
 | GET/POST | `/invoices` | Student own read; Manager/Admin create/list | Role-scoped |
 | POST | `/invoices/{id}/record-payment` | Record full payment date | Dormitory Manager only |
@@ -59,9 +60,10 @@
 ## 3. State transition rules
 
 - Application: PENDING → UNDER_REVIEW → APPROVED or REJECTED; PENDING/UNDER_REVIEW may become CANCELLED by Student. Payment timeout does not auto-cancel; Manager confirms CANCELLED.
-- Contract: PENDING_PAYMENT → ACTIVE after full first payment; may become CANCELLED by Manager confirmation, COMPLETED on checked checkout, or TERMINATED with reason.
+- Contract: PENDING_PAYMENT → ACTIVE after full first payment; Manager may confirm cancellation after seven days only while at least one initial invoice remains UNPAID/OVERDUE. Unpaid invoices become VOID; PAID invoices and payment events remain unchanged. Refunds, if any, are handled outside this cancellation flow.
 - Transfer: PENDING → APPROVED/REJECTED; approval updates assignment/contract atomically.
 - Invoice: UNPAID → PAID after Manager records full payment; may become VOID with reason; partial payment unsupported.
+- Room gender eligibility uses the most-specific non-null designation. Reservations and transfers cannot introduce a gender that conflicts with current active room-stay residents, and designation changes that conflict with residents are rejected.
 - Incident: SUBMITTED → RECEIVED → IN_PROGRESS → RESOLVED → CLOSED; Student can close own report; no reopen.
 
 ## 4. Dashboard definition

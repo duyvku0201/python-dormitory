@@ -11,6 +11,9 @@ erDiagram
   STAY_PERIOD ||--o{ APPLICATION : targets
   APPLICATION ||--o| CONTRACT : creates
   STUDENT ||--o{ CONTRACT : signs
+  CONTRACT ||--o{ CONTRACT_TRANSFER : transfer_history
+  ROOM ||--o{ CONTRACT_TRANSFER : source
+  ROOM ||--o{ CONTRACT_TRANSFER : destination
   CONTRACT ||--o{ ROOM_STAY : assigned
   ROOM ||--o{ ROOM_STAY : hosts
   CONTRACT ||--o{ INVOICE : billed
@@ -41,6 +44,7 @@ erDiagram
 | `stay_periods` | start/end, status, common room tariff, water tariff, electric tariff/effective dates | audit only |
 | `applications` | student, period, desired capacity, status, reject reason | snapshots; retained, not deleted |
 | `contracts` | student, application, status, start/end, current terms | snapshots; retained, not deleted |
+| `contract_transfers` | contract, source/target room, request and decision status/reason | retained request history; one pending request per contract |
 | `room_stays` | contract, room, start/end, RESERVED/OCCUPIED/ENDED | interval history + audit |
 | `invoices` | student xor room, contract, type, month/period, amount, due_date, status, paid_at | snapshots; void/adjust |
 | `meter_readings` | room/month, start/end kWh, tariff snapshot | append-only per period |
@@ -70,6 +74,7 @@ All primary keys use `UUID`. All timestamps use `TIMESTAMPTZ`; period and billin
 | `electricity_tariffs` | `id UUID PK`, `stay_period_id UUID FK`, `unit_price NUMERIC(12,2)`, `effective_month DATE`, `created_by UUID FK`, `created_at`; unique `(stay_period_id, effective_month)` |
 | `applications` | `id UUID PK`, `student_id UUID FK`, `stay_period_id UUID FK`, `desired_capacity SMALLINT`, `status VARCHAR(20)`, `rejection_reason TEXT NULL`, `submitted_at`, `reviewed_by UUID FK NULL`, `reviewed_at NULL`, `version_id INTEGER`, timestamps |
 | `contracts` | `id UUID PK`, `application_id UUID UNIQUE FK`, `student_id UUID FK`, `stay_period_id UUID FK`, `current_room_id UUID FK`, `status VARCHAR(24)`, `starts_on DATE` (=approval date), `ends_on DATE`, `end_reason TEXT NULL`, `version_id INTEGER`, timestamps |
+| `contract_transfers` | `id UUID PK`, `contract_id UUID FK`, `from_room_id UUID FK`, `to_room_id UUID FK`, `requested_by UUID FK`, `status VARCHAR(12)` (PENDING/APPROVED/REJECTED), `reason TEXT`, `decision_reason TEXT NULL`, `decided_by UUID FK NULL`, `decided_at TIMESTAMPTZ NULL`, timestamps; one PENDING request per contract |
 | `room_stays` | `id UUID PK`, `contract_id UUID FK`, `room_id UUID FK`, `status VARCHAR(16)` (RESERVED/OCCUPIED/ENDED), `starts_on DATE`, `ends_on DATE NULL`, `created_by UUID FK`, `ended_by UUID FK NULL`, timestamps; one non-ended stay/contract |
 | `invoices` | `id UUID PK`, `contract_id UUID FK NULL`, `student_id UUID FK NULL`, `room_id UUID FK NULL`, `type VARCHAR(20)`, `period_start DATE`, `period_end DATE`, `billing_month DATE NULL`, `amount NUMERIC(12,2)`, `status VARCHAR(12)` (UNPAID/PAID/VOID), `due_at TIMESTAMPTZ`, `paid_at TIMESTAMPTZ NULL`, `version_id INTEGER`, timestamps |
 | `meter_readings` | `id UUID PK`, `room_id UUID FK`, `invoice_id UUID UNIQUE FK`, `billing_month DATE`, `start_kwh BIGINT`, `end_kwh BIGINT`, `unit_price NUMERIC(12,2)`, `recorded_by UUID FK`, `created_at`; unique `(room_id, billing_month)` |
@@ -91,6 +96,7 @@ Room DB status describes operational state; `AVAILABLE`/`FULL` is calculated for
 - UUID primary keys; FK `ON DELETE RESTRICT` for business relationships.
 - Unique normalized email, student_code, CCCD; room code unique within floor; floor code within zone. Unique constraints remain occupied when soft deleted.
 - Partial unique index for one active application per student/period (`PENDING`, `UNDER_REVIEW`, `APPROVED`). Rejected/cancelled permits reapply.
+- Partial unique index for one pending transfer request per contract; transfer decisions update the request and assignment in one transaction.
 - Capacity CHECK `IN (4,6,8)`; end date > start; money `NUMERIC(12,2)` >= 0; paid invoice must have paid_at; unpaid invoice has null paid_at; meter end >= start.
 - Invoice payer check: exactly one of student_id and room_id; electricity uses room, rent/water/other fees use student.
 - Unique electricity invoice `(room_id, billing_month, type)`; unique version `(entity_type, entity_id, version_no)`; one active room stay/contract.
