@@ -41,6 +41,34 @@ Terminal 2: Chạy tests từ `backend/`:
 .venv/Scripts/python.exe -m pytest -v
 ```
 
+## Database migrations
+
+### Development
+
+```powershell
+$env:APP_ENV = "development"
+cd backend
+python -m flask --app wsgi db upgrade
+python -m flask --app wsgi db downgrade
+```
+
+### Testing
+
+```powershell
+$env:APP_ENV = "testing"
+cd backend
+python -m flask --app wsgi db upgrade
+python -m flask --app wsgi db downgrade
+```
+
+### Production
+
+```powershell
+$env:APP_ENV = "production"
+cd backend
+python -m flask --app wsgi db upgrade
+python -m flask --app wsgi db downgrade
+```
 
 ## Tài liệu
 Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi thay đổi code. Quy trình nhánh/PR/merge chi tiết ở [docs/git-workflow.md](docs/git-workflow.md).
