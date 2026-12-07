@@ -47,5 +47,9 @@ class UnitOfWork:
         if exc_type is not None:
             self.session.rollback()
             return False
-        self.session.commit()
+        try:
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise
         return False

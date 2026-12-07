@@ -1,56 +1,57 @@
 import uuid
 
-from app import create_app
+from app.extensions import db
+from app.models.account import UserAccount
+from app.models.facility import Zone
+from app.models.history import AuditEvent
 
 
-def test_facility_routes_require_authentication():
-    app = create_app("testing")
-    client = app.test_client()
-
+def test_facility_routes_require_authentication(db_client):
+    client = db_client
     response = client.get("/api/v1/zones")
 
     assert response.status_code == 401
     assert response.get_json()["error"]["code"] == "unauthorized"
 
 
-def test_manager_can_create_a_zone(monkeypatch):
-    app = create_app("testing")
-    client = app.test_client()
-    actor_id = uuid.uuid4()
+def test_manager_can_create_a_zone(db_app, db_client):
+    client = db_client
+    db_app.config["CSRF_ENABLED"] = False
 
-    class _UnitOfWork:
-        def __enter__(self):
-            return self
+    with db_app.app_context():
+        manager = UserAccount(
+            id=uuid.uuid4(),
+            email_normalized="zone-manager@example.com",
+            password_hash="hashed",
+            role="MANAGER",
+            status="ACTIVE",
+            is_deleted=False,
+        )
+        db.session.add(manager)
+        db.session.commit()
+        actor_id = manager.id
 
-        def __exit__(self, _exc_type, _exc_value, _traceback):
-            return False
-
-    class _FacilityService:
-        def create_zone(self, *, actor, data):
-            assert actor == {"id": str(actor_id), "role": "MANAGER"}
-            assert data == {"code": "A", "name": "North"}
-
-            class Zone:
-                id = "zone-id"
-                code = "A"
-                name = "North"
-                gender_designation = None
-                status = "ACTIVE"
-                is_deleted = False
-
-            return Zone()
-
-    from app.modules.facilities import routes
-
-    monkeypatch.setattr(routes, "FacilityService", lambda: _FacilityService())
-    monkeypatch.setattr(routes, "UnitOfWork", _UnitOfWork)
-
-    client.application.config["CSRF_ENABLED"] = False
     with client.session_transaction() as session:
         session["actor_id"] = str(actor_id)
         session["actor_role"] = "MANAGER"
 
-    response = client.post("/api/v1/zones", json={"code": "A", "name": "North"})
+    response = client.post(
+        "/api/v1/zones",
+        json={"code": "TZ-A", "name": "North"},
+    )
 
     assert response.status_code == 201
-    assert response.get_json()["zone"]["id"] == "zone-id"
+    zone_id = response.get_json()["zone"]["id"]
+
+    with db_app.app_context():
+        zone = db.session.get(Zone, uuid.UUID(zone_id))
+        assert zone is not None
+        assert zone.code == "TZ-A"
+        assert zone.name == "North"
+
+        audit = db.session.query(AuditEvent).filter_by(
+            action="CREATE",
+            entity_type="ZONE",
+            record_id=zone.id,
+        ).one()
+        assert audit.actor_id == actor_id

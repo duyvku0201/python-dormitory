@@ -1,9 +1,5 @@
-from app import create_app
-
-
-def test_transfer_request_route_is_registered_and_requires_authentication():
-    app = create_app("testing")
-    client = app.test_client()
+def test_transfer_request_route_is_registered_and_requires_authentication(db_client):
+    client = db_client
 
     response = client.post(
         "/api/v1/contracts/contract-id/transfer-requests",
@@ -14,9 +10,8 @@ def test_transfer_request_route_is_registered_and_requires_authentication():
     assert response.get_json()["error"]["code"] == "unauthorized"
 
 
-def test_transfer_decision_route_is_registered_and_requires_authentication():
-    app = create_app("testing")
-    client = app.test_client()
+def test_transfer_decision_route_is_registered_and_requires_authentication(db_client):
+    client = db_client
 
     response = client.post(
         "/api/v1/transfer-requests/transfer-id/approve",
@@ -27,9 +22,8 @@ def test_transfer_decision_route_is_registered_and_requires_authentication():
     assert response.get_json()["error"]["code"] == "unauthorized"
 
 
-def test_transfer_queue_route_is_registered_and_requires_manager_authentication():
-    app = create_app("testing")
-    client = app.test_client()
+def test_transfer_queue_route_is_registered_and_requires_manager_authentication(db_client):
+    client = db_client
 
     response = client.get("/api/v1/transfer-requests")
 
@@ -37,9 +31,8 @@ def test_transfer_queue_route_is_registered_and_requires_manager_authentication(
     assert response.get_json()["error"]["code"] == "unauthorized"
 
 
-def test_early_checkout_route_is_registered_and_requires_manager_authentication():
-    app = create_app("testing")
-    client = app.test_client()
+def test_early_checkout_route_is_registered_and_requires_manager_authentication(db_client):
+    client = db_client
 
     response = client.post(
         "/api/v1/contracts/contract-id/checkout",
@@ -55,9 +48,8 @@ def test_early_checkout_route_is_registered_and_requires_manager_authentication(
     assert response.get_json()["error"]["code"] == "unauthorized"
 
 
-def test_termination_route_is_registered_and_requires_manager_authentication():
-    app = create_app("testing")
-    client = app.test_client()
+def test_termination_route_is_registered_and_requires_manager_authentication(db_client):
+    client = db_client
 
     response = client.post(
         "/api/v1/contracts/contract-id/terminate",
@@ -73,9 +65,8 @@ def test_termination_route_is_registered_and_requires_manager_authentication():
     assert response.get_json()["error"]["code"] == "unauthorized"
 
 
-def test_unpaid_cancellation_route_is_registered_and_requires_manager_authentication():
-    app = create_app("testing")
-    client = app.test_client()
+def test_unpaid_cancellation_route_is_registered_and_requires_manager_authentication(db_client):
+    client = db_client
 
     response = client.post(
         "/api/v1/contracts/contract-id/confirm-cancel",

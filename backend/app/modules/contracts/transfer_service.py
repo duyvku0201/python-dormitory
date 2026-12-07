@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
@@ -169,7 +169,7 @@ class TransferService:
         period = self.repo.get_period(contract.stay_period_id)
         if period is None:
             raise LookupError("Stay period not found")
-        effective_on = datetime.now(timezone.utc).date()
+        effective_on = date.today()
         if effective_on >= period.ends_on:
             raise ConflictError("Cannot transfer on or after the stay period end")
         if effective_on <= room_stay.starts_on:

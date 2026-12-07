@@ -33,19 +33,45 @@ def test_unexpected_error_is_generic_and_has_request_id(app):
     assert "traceback" not in response.get_data(as_text=True).lower()
 
 
-def test_testing_config_never_uses_database_url_environment(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://production-secret")
+def test_testing_config_requires_explicit_test_database_url(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://localhost/app_db")
     monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
-    config = get_config("testing")
-    assert config.SQLALCHEMY_DATABASE_URI != "postgresql://production-secret"
-    assert config.SQLALCHEMY_DATABASE_URI.startswith("postgresql+psycopg://")
+    with pytest.raises(ConfigError) as error:
+        get_config("testing")
+    assert "TEST_DATABASE_URL" in str(error.value)
 
 
 def test_testing_config_accepts_isolated_test_database(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://production-secret")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://localhost/app_db")
     monkeypatch.setenv("TEST_DATABASE_URL", "postgresql+psycopg://localhost/test_db")
     config = get_config("testing")
     assert config.SQLALCHEMY_DATABASE_URI == "postgresql+psycopg://localhost/test_db"
+
+
+def test_testing_config_normalizes_postgresql_scheme(monkeypatch):
+    monkeypatch.setenv("TEST_DATABASE_URL", "postgresql://localhost/test_db")
+    config = get_config("testing")
+    assert config.SQLALCHEMY_DATABASE_URI == "postgresql+psycopg://localhost/test_db"
+
+
+@pytest.mark.parametrize(
+    "database_url",
+    [
+        "not-a-url",
+        "sqlite:///test.db",
+        "postgresql://@",
+        "postgresql://:5432/test_db",
+        "postgresql://user:secret@localhost:invalid/test_db",
+        "postgresql://user:secret@localhost:65536/test_db",
+    ],
+)
+def test_testing_config_rejects_invalid_or_non_postgresql_url(monkeypatch, database_url):
+    monkeypatch.setenv("TEST_DATABASE_URL", database_url)
+    with pytest.raises(ConfigError) as error:
+        get_config("testing")
+    assert "TEST_DATABASE_URL" in str(error.value)
+    assert database_url not in str(error.value)
+    assert "secret" not in str(error.value)
 
 
 def test_development_config_defaults_to_local_postgresql_without_supabase(monkeypatch):

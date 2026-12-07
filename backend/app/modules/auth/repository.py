@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from app.extensions import db
@@ -30,6 +31,7 @@ class AuthRepository:
 
     def create_user(self, *, email_normalized: str, password_hash: str, role: str) -> UserAccount:
         user = UserAccount(
+            id=uuid.uuid4(),
             email_normalized=email_normalized,
             password_hash=password_hash,
             role=role,
