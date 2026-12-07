@@ -30,6 +30,7 @@ def create_app(environment: str | None = None) -> Flask:
     from app.modules.students.routes import students_blueprint
     from app.modules.billing.routes import billing_blueprint
     from app.modules.payments.routes import payments_blueprint
+    from app.modules.incidents.routes import incidents_blueprint
 
     configure_session_security(app)
     app.register_blueprint(api_blueprint)
@@ -41,6 +42,7 @@ def create_app(environment: str | None = None) -> Flask:
     app.register_blueprint(students_blueprint)
     app.register_blueprint(billing_blueprint)
     app.register_blueprint(payments_blueprint)
+    app.register_blueprint(incidents_blueprint)
 
     from app.api.errors import register_error_handlers
 
