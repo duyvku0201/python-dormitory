@@ -1,7 +1,9 @@
 """Environment-specific application configuration."""
 
 import os
+import re
 import secrets
+from urllib.parse import urlparse
 
 
 class ConfigError(ValueError):
@@ -29,9 +31,35 @@ class TestingConfig(BaseConfig):
 
     def __init__(self) -> None:
         self.SECRET_KEY = secrets.token_hex(32)
-        self.SQLALCHEMY_DATABASE_URI = os.environ.get(
-            "TEST_DATABASE_URL", "postgresql+psycopg://localhost/dormitory_test"
-        )
+        database_url = os.environ.get("TEST_DATABASE_URL")
+        if not database_url:
+            raise ConfigError("Missing required environment setting: TEST_DATABASE_URL")
+
+        try:
+            parsed = urlparse(database_url)
+            hostname = parsed.hostname
+            parsed.port
+        except ValueError:
+            raise ConfigError(
+                "TEST_DATABASE_URL must be a valid PostgreSQL URL using the psycopg driver"
+            ) from None
+
+        if parsed.scheme not in ("postgresql", "postgresql+psycopg") or not hostname:
+            raise ConfigError(
+                "TEST_DATABASE_URL must be a valid PostgreSQL URL using the psycopg driver"
+            )
+
+        if parsed.scheme == "postgresql":
+            database_url = "postgresql+psycopg://" + database_url.split("://", 1)[1]
+        self.SQLALCHEMY_DATABASE_URI = database_url
+
+        schema = os.environ.get("TEST_DATABASE_SCHEMA")
+        if schema is not None:
+            if re.fullmatch(r"pytest_[0-9a-f]{32}", schema) is None:
+                raise ConfigError("TEST_DATABASE_SCHEMA must be an isolated pytest schema name")
+            self.SQLALCHEMY_ENGINE_OPTIONS = {
+                "connect_args": {"options": f"-c search_path={schema}"}
+            }
 
 
 class ProductionConfig(BaseConfig):

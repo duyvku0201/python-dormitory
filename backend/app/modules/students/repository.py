@@ -39,7 +39,6 @@ class StudentRepository:
             self.session.query(Contract.id)
             .filter(
                 Contract.student_id == student_id,
-                Contract.is_deleted.is_(False),
                 Contract.status.in_(("ACTIVE", "PENDING_CHECKIN")),
             )
             .first()

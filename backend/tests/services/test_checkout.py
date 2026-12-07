@@ -4,100 +4,137 @@ from decimal import Decimal
 
 import pytest
 
+from app.extensions import db
+from app.models.account import UserAccount
+from app.models.application import Application
 from app.models.contract import Contract, RoomStay
+from app.models.facility import Floor, Room, Zone
+from app.models.history import AuditEvent
 from app.models.invoice import Invoice, MeterReading
 from app.models.period import StayPeriod
+from app.models.payment import FinancialAdjustment
+from app.models.student import Student
 from app.modules.auth.service import ConflictError
 from app.modules.contracts.checkout_service import CheckoutService
+from app.modules.contracts.repository import ContractRepository
 from app.security.permissions import ForbiddenError
 
 
-class _Session:
-    def __init__(self):
-        self.added = []
-
-    def add(self, item):
-        self.added.append(item)
-
-
-class _Repository:
-    def __init__(self, contract, stay, period, invoices):
-        self.contract = contract
-        self.stay = stay
-        self.period = period
-        self.invoices = invoices
-        self.latest_meter_reading = None
-
-    def get_contract_for_update(self, contract_id):
-        return self.contract if contract_id == self.contract.id else None
-
-    def get_active_room_stay_for_update(self, contract_id):
-        return self.stay if contract_id == self.contract.id else None
-
-    def get_period(self, period_id):
-        return self.period if period_id == self.period.id else None
-
-    def list_contract_invoices(self, contract_id):
-        return self.invoices
-
-    def get_latest_meter_reading(self, room_id, through_billing_month):
-        reading = self.latest_meter_reading
-        if (
-            reading is not None
-            and reading.room_id == room_id
-            and reading.billing_month <= through_billing_month
-        ):
-            return reading
-        return None
-
-    def save_contract(self, contract):
-        return contract
-
-    def save_room_stay(self, room_stay):
-        self.stay = room_stay
-        return room_stay
+@pytest.fixture
+def session(db_app):
+    with db_app.app_context():
+        yield db.session
+        db.session.rollback()
+        db.session.remove()
 
 
-def _setup():
+def _seed_contract(session):
     today = date.today()
-    manager_id = uuid.uuid4()
-    contract = Contract(
-        id=uuid.uuid4(),
-        application_id=uuid.uuid4(),
-        student_id=uuid.uuid4(),
-        stay_period_id=uuid.uuid4(),
-        current_room_id=uuid.uuid4(),
+    manager_id, student_user_id, student_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    zone_id, floor_id, room_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    period_id, contract_id, application_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    starts_on, ends_on = today - timedelta(days=10), today + timedelta(days=20)
+    manager = UserAccount(
+        id=manager_id,
+        email_normalized=f"{manager_id}@example.test",
+        password_hash="test-hash",
+        role="MANAGER",
         status="ACTIVE",
-        starts_on=today - timedelta(days=10),
-        ends_on=today + timedelta(days=20),
+    )
+    student_user = UserAccount(
+        id=student_user_id,
+        email_normalized=f"{student_user_id}@example.test",
+        password_hash="test-hash",
+        role="STUDENT",
+        status="ACTIVE",
+    )
+    zone = Zone(id=zone_id, code=f"Z-{zone_id.hex[:8]}", name="Test zone", status="ACTIVE")
+    floor = Floor(
+        id=floor_id,
+        zone_id=zone_id,
+        code="1",
+        name="Test floor",
+        status="ACTIVE",
+    )
+    room = Room(
+        id=room_id,
+        floor_id=floor_id,
+        code=f"R-{room_id.hex[:8]}",
+        capacity=4,
+        operational_status="ACTIVE",
         version_id=1,
     )
+    student = Student(
+        id=student_id,
+        user_id=student_user_id,
+        student_code=f"S-{student_id.hex[:8]}",
+        cccd=student_id.hex[:12],
+        full_name="Test Student",
+        date_of_birth=date(2000, 1, 1),
+        gender="FEMALE",
+        phone_number="000",
+        address="Test address",
+        faculty="Test faculty",
+        class_name="Test class",
+        academic_year="2026",
+    )
     period = StayPeriod(
-        id=contract.stay_period_id,
-        name="Current period",
-        starts_on=contract.starts_on,
-        ends_on=contract.ends_on,
+        id=period_id,
+        name=f"Test period {period_id.hex[:8]}",
+        starts_on=starts_on,
+        ends_on=ends_on,
         status="OPEN",
         room_total_price=Decimal("1200.00"),
         water_fee_per_student=Decimal("90.00"),
+        created_by=manager_id,
     )
-    stay = RoomStay(
+    contract = Contract(
+        id=contract_id,
+        application_id=application_id,
+        student_id=student_id,
+        stay_period_id=period_id,
+        current_room_id=room_id,
+        status="ACTIVE",
+        starts_on=starts_on,
+        ends_on=ends_on,
+        version_id=1,
+    )
+    room_stay = RoomStay(
         id=uuid.uuid4(),
-        contract_id=contract.id,
-        room_id=contract.current_room_id,
+        contract_id=contract_id,
+        room_id=room_id,
         status="OCCUPIED",
-        starts_on=contract.starts_on,
+        starts_on=starts_on,
         ends_on=None,
         created_by=manager_id,
     )
+    application = Application(
+        id=application_id,
+        student_id=student_id,
+        stay_period_id=period_id,
+        desired_capacity=4,
+        status="APPROVED",
+    )
+    session.add_all([manager, student_user, zone])
+    session.flush()
+    session.add_all([floor, student, period])
+    session.flush()
+    session.add(room)
+    session.flush()
+    session.add(application)
+    session.flush()
+    session.add(contract)
+    session.flush()
+    session.add(room_stay)
+    session.flush()
     rent = Invoice(
         id=uuid.uuid4(),
-        contract_id=contract.id,
-        student_id=contract.student_id,
+        contract_id=contract_id,
+        student_id=student_id,
         room_id=None,
         type="RENT",
-        period_start=period.starts_on,
-        period_end=period.ends_on,
+        period_start=starts_on,
+        period_end=ends_on,
         billing_month=None,
         amount=Decimal("300.00"),
         status="PAID",
@@ -107,12 +144,12 @@ def _setup():
     )
     water = Invoice(
         id=uuid.uuid4(),
-        contract_id=contract.id,
-        student_id=contract.student_id,
+        contract_id=contract_id,
+        student_id=student_id,
         room_id=None,
         type="WATER",
-        period_start=period.starts_on,
-        period_end=period.ends_on,
+        period_start=starts_on,
+        period_end=ends_on,
         billing_month=None,
         amount=Decimal("90.00"),
         status="UNPAID",
@@ -120,133 +157,216 @@ def _setup():
         paid_at=None,
         version_id=1,
     )
-    session = _Session()
-    repo = _Repository(contract, stay, period, [rent, water])
-    service = CheckoutService(repo=repo, session=session)
-    manager = {"id": manager_id, "role": "MANAGER"}
-    return service, repo, session, manager, contract, stay, rent, water
+    session.add_all([rent, water])
+    session.commit()
+    return (
+        manager_id,
+        student_user_id,
+        contract_id,
+        room_stay.id,
+        room_id,
+        period_id,
+        starts_on,
+        ends_on,
+    )
 
 
-def test_manager_checkout_prorates_paid_rent_and_records_closing_meter():
-    service, _repo, session, manager, contract, stay, rent, water = _setup()
+def _service(session):
+    return CheckoutService(repo=ContractRepository(session=session), session=session)
+
+
+def _add_meter_reading(
+    session,
+    manager_id,
+    contract_id,
+    room_id,
+    starts_on,
+    ends_on,
+    month,
+    start,
+    end,
+):
+    invoice = Invoice(
+        id=uuid.uuid4(),
+        contract_id=contract_id,
+        student_id=None,
+        room_id=room_id,
+        type="ELECTRICITY",
+        period_start=starts_on,
+        period_end=ends_on,
+        billing_month=month,
+        amount=Decimal("0.00"),
+        status="UNPAID",
+        due_at=datetime.now(timezone.utc),
+        paid_at=None,
+        version_id=1,
+    )
+    session.add(invoice)
+    session.flush()
+    reading = MeterReading(
+        id=uuid.uuid4(),
+        room_id=room_id,
+        invoice_id=invoice.id,
+        billing_month=month,
+        start_kwh=start,
+        end_kwh=end,
+        unit_price=Decimal("2.00"),
+        recorded_by=manager_id,
+    )
+    session.add(reading)
+    session.commit()
+
+
+def test_manager_checkout_prorates_paid_rent_and_records_closing_meter(session):
+    manager_id, _student_id, contract_id, room_stay_id, _room_id, _period_id, *_ = _seed_contract(
+        session
+    )
     today = date.today()
 
-    updated_contract, adjustment = service.checkout(
-        actor=manager,
-        contract_id=contract.id,
-        expected_version=contract.version_id,
+    _contract, adjustment = _service(session).checkout(
+        actor={"id": manager_id, "role": "MANAGER"},
+        contract_id=contract_id,
+        expected_version=1,
         effective_on=today,
         closing_meter_kwh=1234,
         reason="In-person early checkout",
     )
+    adjustment_id = adjustment.id
+    session.commit()
+    session.expunge_all()
 
-    assert updated_contract.status == "COMPLETED"
-    assert updated_contract.ends_on == today
-    assert stay.status == "ENDED"
-    assert stay.ends_on == today
-    assert adjustment.kind == "REFUND"
-    assert adjustment.amount == Decimal("200.00")
-    assert rent.status == "PAID"
-    assert water.status == "UNPAID"
-    checkout_event = next(
-        item
-        for item in session.added
-        if getattr(item, "action", None) == "EARLY_CHECKOUT"
+    contract = session.get(Contract, contract_id)
+    stay = session.get(RoomStay, room_stay_id)
+    adjustment = session.get(FinancialAdjustment, adjustment_id)
+    checkout_event = (
+        session.query(AuditEvent)
+        .filter_by(action="EARLY_CHECKOUT", record_id=contract_id)
+        .one()
     )
+    assert (contract.status, contract.ends_on) == ("COMPLETED", today)
+    assert (stay.status, stay.ends_on) == ("ENDED", today)
+    assert (adjustment.kind, adjustment.amount) == ("REFUND", Decimal("200.00"))
     assert checkout_event.change_details["closing_meter_kwh"] == 1234
+    assert (
+        session.query(Invoice)
+        .filter(Invoice.contract_id == contract_id, Invoice.type == "RENT")
+        .one()
+        .status
+        == "PAID"
+    )
+    assert (
+        session.query(Invoice)
+        .filter(Invoice.contract_id == contract_id, Invoice.type == "WATER")
+        .one()
+        .status
+        == "UNPAID"
+    )
 
 
-def test_checkout_rejects_closing_meter_below_latest_prior_reading():
-    service, repo, _session, manager, contract, stay, _rent, _water = _setup()
+def test_checkout_rejects_closing_meter_below_latest_prior_reading(session):
+    manager_id, _student_id, contract_id, room_stay_id, room_id, _period_id, start, end = (
+        _seed_contract(session)
+    )
     today = date.today()
     previous_month = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
-    repo.latest_meter_reading = MeterReading(
-        id=uuid.uuid4(),
-        room_id=stay.room_id,
-        invoice_id=uuid.uuid4(),
-        billing_month=previous_month,
-        start_kwh=1200,
-        end_kwh=1234,
-        unit_price=Decimal("2.00"),
-        recorded_by=manager["id"],
+    _add_meter_reading(
+        session, manager_id, contract_id, room_id, start, end, previous_month, 1200, 1234
     )
 
     with pytest.raises(ConflictError, match="latest meter reading"):
-        service.checkout(
-            actor=manager,
-            contract_id=contract.id,
-            expected_version=contract.version_id,
+        _service(session).checkout(
+            actor={"id": manager_id, "role": "MANAGER"},
+            contract_id=contract_id,
+            expected_version=1,
             effective_on=today,
             closing_meter_kwh=1233,
             reason="In-person early checkout",
         )
 
-    assert contract.status == "ACTIVE"
-    assert stay.status == "OCCUPIED"
+    session.rollback()
+    session.expunge_all()
+    assert session.get(Contract, contract_id).status == "ACTIVE"
+    assert session.get(RoomStay, room_stay_id).status == "OCCUPIED"
 
 
-def test_checkout_rejects_closing_meter_below_current_month_start():
-    service, repo, _session, manager, contract, stay, _rent, _water = _setup()
+def test_checkout_rejects_closing_meter_below_current_month_start(session):
+    manager_id, _student_id, contract_id, room_stay_id, room_id, _period_id, start, end = (
+        _seed_contract(session)
+    )
     today = date.today()
-    repo.latest_meter_reading = MeterReading(
-        id=uuid.uuid4(),
-        room_id=stay.room_id,
-        invoice_id=uuid.uuid4(),
-        billing_month=today.replace(day=1),
-        start_kwh=1200,
-        end_kwh=1300,
-        unit_price=Decimal("2.00"),
-        recorded_by=manager["id"],
+    _add_meter_reading(
+        session, manager_id, contract_id, room_id, start, end, today.replace(day=1), 1200, 1300
     )
 
     with pytest.raises(ConflictError, match="latest meter reading"):
-        service.checkout(
-            actor=manager,
-            contract_id=contract.id,
-            expected_version=contract.version_id,
+        _service(session).checkout(
+            actor={"id": manager_id, "role": "MANAGER"},
+            contract_id=contract_id,
+            expected_version=1,
             effective_on=today,
             closing_meter_kwh=1199,
             reason="In-person early checkout",
         )
 
+    session.rollback()
+    session.expunge_all()
+    assert session.get(Contract, contract_id).status == "ACTIVE"
+    assert session.get(RoomStay, room_stay_id).status == "OCCUPIED"
 
-def test_student_cannot_confirm_early_checkout():
-    service, _repo, _session, _manager, contract, _stay, _rent, _water = _setup()
+
+def test_student_cannot_confirm_early_checkout(session):
+    _manager_id, student_user_id, contract_id, room_stay_id, *_ = _seed_contract(session)
 
     with pytest.raises(ForbiddenError):
-        service.checkout(
-            actor={"id": contract.student_id, "role": "STUDENT"},
-            contract_id=contract.id,
-            expected_version=contract.version_id,
+        _service(session).checkout(
+            actor={"id": student_user_id, "role": "STUDENT"},
+            contract_id=contract_id,
+            expected_version=1,
             effective_on=date.today(),
             closing_meter_kwh=1234,
             reason="Online checkout",
         )
 
+    session.rollback()
+    session.expunge_all()
+    assert session.get(Contract, contract_id).status == "ACTIVE"
+    assert session.get(RoomStay, room_stay_id).status == "OCCUPIED"
 
-def test_checkout_rejects_a_date_not_after_room_stay_start():
-    service, _repo, _session, manager, contract, stay, _rent, _water = _setup()
+
+def test_checkout_rejects_a_date_not_after_room_stay_start(session):
+    manager_id, _student_id, contract_id, room_stay_id, *_ = _seed_contract(session)
+    stay = session.get(RoomStay, room_stay_id)
 
     with pytest.raises(ConflictError, match="after the active stay start"):
-        service.checkout(
-            actor=manager,
-            contract_id=contract.id,
-            expected_version=contract.version_id,
+        _service(session).checkout(
+            actor={"id": manager_id, "role": "MANAGER"},
+            contract_id=contract_id,
+            expected_version=1,
             effective_on=stay.starts_on,
             closing_meter_kwh=1234,
             reason="Same-day checkout",
         )
 
+    session.rollback()
+    session.expunge_all()
+    assert session.get(Contract, contract_id).status == "ACTIVE"
+    assert session.get(RoomStay, room_stay_id).status == "OCCUPIED"
 
-def test_checkout_rejects_a_future_effective_date():
-    service, _repo, _session, manager, contract, _stay, _rent, _water = _setup()
+
+def test_checkout_rejects_a_future_effective_date(session):
+    manager_id, _student_id, contract_id, room_stay_id, *_ = _seed_contract(session)
 
     with pytest.raises(ConflictError, match="future"):
-        service.checkout(
-            actor=manager,
-            contract_id=contract.id,
-            expected_version=contract.version_id,
+        _service(session).checkout(
+            actor={"id": manager_id, "role": "MANAGER"},
+            contract_id=contract_id,
+            expected_version=1,
             effective_on=date.today() + timedelta(days=1),
             closing_meter_kwh=1234,
             reason="Scheduled checkout",
         )
+
+    session.rollback()
+    session.expunge_all()
+    assert session.get(Contract, contract_id).status == "ACTIVE"
+    assert session.get(RoomStay, room_stay_id).status == "OCCUPIED"

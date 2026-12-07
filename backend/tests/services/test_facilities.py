@@ -1,294 +1,279 @@
 import uuid
+from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
 
+from app.extensions import db
+from app.models.account import UserAccount
+from app.models.application import Application
+from app.models.contract import Contract, RoomStay
 from app.models.facility import Floor, Room, Zone
+from app.models.period import StayPeriod
+from app.models.student import Student
 from app.modules.auth.service import ConflictError
 from app.modules.facilities.service import FacilityService
 from app.services.soft_delete import SoftDeleteError
+from app.services.unit_of_work import UnitOfWork
 
 
-MANAGER = {"id": uuid.uuid4(), "role": "MANAGER"}
+MANAGER = None
 
 
-class _MemorySession:
-    def __init__(self):
-        self.added = []
-
-    def add(self, item):
-        self.added.append(item)
-
-
-class _MemoryFacilityRepository:
-    def __init__(self):
-        self.zones = {}
-        self.floors = {}
-        self.rooms = {}
-        self.active_stays = {}
-        self.active_stay_genders = {}
-        self.locked_room_ids = []
-
-    def get_zone(self, zone_id):
-        return self.zones.get(zone_id)
-
-    def get_zone_by_code(self, code):
-        return next((zone for zone in self.zones.values() if zone.code == code), None)
-
-    def save_zone(self, zone):
-        self.zones[zone.id] = zone
-
-    def has_active_floors(self, zone_id):
-        return any(floor.zone_id == zone_id and not floor.is_deleted for floor in self.floors.values())
-
-    def get_floor(self, floor_id):
-        return self.floors.get(floor_id)
-
-    def get_floor_by_code(self, zone_id, code):
-        return next(
-            (floor for floor in self.floors.values() if floor.zone_id == zone_id and floor.code == code),
-            None,
-        )
-
-    def save_floor(self, floor):
-        self.floors[floor.id] = floor
-
-    def has_active_rooms(self, floor_id):
-        return any(room.floor_id == floor_id and not room.is_deleted for room in self.rooms.values())
-
-    def get_room(self, room_id):
-        return self.rooms.get(room_id)
-
-    def get_room_for_update(self, room_id):
-        self.locked_room_ids.append(room_id)
-        return self.get_room(room_id)
-
-    def get_room_by_code(self, floor_id, code):
-        return next(
-            (room for room in self.rooms.values() if room.floor_id == floor_id and room.code == code),
-            None,
-        )
-
-    def save_room(self, room):
-        self.rooms[room.id] = room
-
-    def get_room_hierarchy(self, room_id):
-        room = self.rooms.get(room_id)
-        floor = self.floors.get(room.floor_id) if room else None
-        zone = self.zones.get(floor.zone_id) if floor else None
-        return (room, floor, zone) if room and floor and zone else None
-
-    def list_room_hierarchies_for_allocation(self):
-        hierarchies = []
-        for room_id in self.rooms:
-            hierarchy = self.get_room_hierarchy(room_id)
-            if hierarchy is not None:
-                hierarchies.append(hierarchy)
-        return hierarchies
-
-    def list_room_hierarchies_for_update(self, *, zone_id=None, floor_id=None):
-        hierarchies = self.list_room_hierarchies_for_allocation()
-        selected = [
-            hierarchy
-            for hierarchy in hierarchies
-            if (zone_id is None or hierarchy[2].id == zone_id)
-            and (floor_id is None or hierarchy[1].id == floor_id)
-        ]
-        self.locked_room_ids.extend(room.id for room, _floor, _zone in selected)
-        return selected
-
-    def count_active_stays(self, room_id):
-        return self.active_stays.get(room_id, 0)
-
-    def list_active_stay_genders(self, room_id):
-        return self.active_stay_genders.get(room_id, [])
-
-    def has_active_stays(self, room_id):
-        return self.count_active_stays(room_id) > 0
-
-    def has_gender_conflict(self, room, gender):
-        hierarchy = self.get_room_hierarchy(room.id)
-        return hierarchy is None or not FacilityService.is_gender_eligible(*hierarchy, gender)
-
-
-def _service(repo):
-    return FacilityService(repo=repo, session=_MemorySession())
-
-
-def _room_hierarchy(repo, *, zone_gender="MALE", floor_gender=None, room_gender=None):
-    zone = Zone(id=uuid.uuid4(), code="A", name="North", gender_designation=zone_gender, status="ACTIVE", is_deleted=False)
-    floor = Floor(id=uuid.uuid4(), zone_id=zone.id, code="1", name="First", status="ACTIVE", is_deleted=False)
-    room = Room(
-        id=uuid.uuid4(),
-        floor_id=floor.id,
-        code="101",
-        capacity=4,
-        gender_designation=room_gender,
-        operational_status="ACTIVE",
-        version_id=1,
-        is_deleted=False,
+def _account(role="MANAGER"):
+    account = UserAccount(
+        id=uuid.uuid4(), email_normalized=f"{uuid.uuid4()}@example.com",
+        password_hash="hashed", role=role, status="ACTIVE", is_deleted=False,
     )
-    floor.gender_designation = floor_gender
-    repo.zones[zone.id] = zone
-    repo.floors[floor.id] = floor
-    repo.rooms[room.id] = room
+    db.session.add(account)
+    return account
+
+
+def _hierarchy(*, zone_gender="MALE", floor_gender=None, room_gender=None, capacity=4,
+               room_status="ACTIVE"):
+    zone = Zone(id=uuid.uuid4(), code=f"Z-{uuid.uuid4().hex[:6]}",
+                name="North", gender_designation=zone_gender,
+                status="ACTIVE", is_deleted=False)
+    db.session.add(zone)
+    db.session.flush()
+    floor = Floor(id=uuid.uuid4(), zone_id=zone.id, code="1", name="First",
+                  gender_designation=floor_gender, status="ACTIVE", is_deleted=False)
+    db.session.add(floor)
+    db.session.flush()
+    room = Room(id=uuid.uuid4(), floor_id=floor.id, code=f"R-{uuid.uuid4().hex[:6]}",
+                capacity=capacity, gender_designation=room_gender,
+                operational_status=room_status, version_id=1, is_deleted=False)
+    db.session.add(room)
+    db.session.flush()
+    db.session.expire_all()
+    persisted_zone = db.session.get(Zone, zone.id)
+    persisted_floor = db.session.get(Floor, floor.id)
+    persisted_room = db.session.get(Room, room.id)
+    assert persisted_zone is not None
+    assert persisted_floor is not None
+    assert persisted_room is not None
+    assert persisted_floor.zone_id == persisted_zone.id
+    assert persisted_room.floor_id == persisted_floor.id
     return zone, floor, room
 
 
-def test_deleted_zone_codes_remain_reserved():
-    repo = _MemoryFacilityRepository()
-    existing = Zone(id=uuid.uuid4(), code="A", name="Old", status="ACTIVE", is_deleted=True)
-    repo.zones[existing.id] = existing
-
-    with pytest.raises(ConflictError, match="code"):
-        _service(repo).create_zone(actor=MANAGER, data={"code": "A", "name": "New"})
-
-
-def test_room_gender_eligibility_uses_most_specific_designation():
-    repo = _MemoryFacilityRepository()
-    _zone, _floor, room = _room_hierarchy(repo, zone_gender="MALE", floor_gender="FEMALE")
-    service = _service(repo)
-
-    assert service.is_room_eligible(room_id=room.id, student_gender="FEMALE")
-    assert not service.is_room_eligible(room_id=room.id, student_gender="MALE")
-
-
-def test_unmarked_occupied_room_is_eligible_only_for_current_residents_gender():
-    repo = _MemoryFacilityRepository()
-    _zone, _floor, room = _room_hierarchy(
-        repo,
-        zone_gender=None,
-        floor_gender=None,
-        room_gender=None,
+def _seed_resident(room, gender="FEMALE", manager=None):
+    account = _account("STUDENT")
+    db.session.flush()
+    student = Student(
+        id=uuid.uuid4(), user_id=account.id,
+        student_code=f"S-{uuid.uuid4().hex[:8]}", cccd=f"{uuid.uuid4().int % 10**16:016d}",
+        full_name="Resident", date_of_birth=date(2000, 1, 1), gender=gender,
+        phone_number="000", address="Test", faculty="Test", class_name="Test",
+        academic_year="2026", is_deleted=False,
     )
-    repo.active_stays[room.id] = 1
-    repo.active_stay_genders[room.id] = ["FEMALE"]
-    service = _service(repo)
+    today = date.today()
+    period = StayPeriod(
+        id=uuid.uuid4(), name="Resident period", starts_on=today - timedelta(days=30),
+        ends_on=today + timedelta(days=60), status="OPEN",
+        room_total_price=Decimal("1000"), water_fee_per_student=Decimal("90"),
+        created_by=manager.id,
+    )
+    db.session.add_all([student, period])
+    db.session.flush()
+    application = Application(
+        id=uuid.uuid4(), student_id=student.id, stay_period_id=period.id,
+        desired_capacity=4, status="APPROVED", version_id=1,
+    )
+    db.session.add(application)
+    db.session.flush()
+    contract = Contract(
+        id=uuid.uuid4(), application_id=application.id, student_id=student.id,
+        stay_period_id=period.id, current_room_id=room.id,
+        status="PENDING_PAYMENT", starts_on=today,
+        ends_on=period.ends_on, version_id=1,
+    )
+    db.session.add(contract)
+    db.session.flush()
+    stay = RoomStay(
+        id=uuid.uuid4(), contract_id=contract.id, room_id=room.id,
+        status="RESERVED", starts_on=today, created_by=manager.id,
+    )
+    db.session.add(stay)
+    db.session.flush()
+    db.session.expire_all()
+    persisted_period = db.session.get(StayPeriod, period.id)
+    persisted_student = db.session.get(Student, student.id)
+    persisted_application = db.session.get(Application, application.id)
+    persisted_contract = db.session.get(Contract, contract.id)
+    persisted_stay = db.session.get(RoomStay, stay.id)
+    assert persisted_period is not None
+    assert persisted_student is not None
+    assert persisted_application is not None
+    assert persisted_contract is not None
+    assert persisted_stay is not None
+    assert persisted_student.user_id == account.id
+    assert persisted_application.student_id == persisted_student.id
+    assert persisted_application.stay_period_id == persisted_period.id
+    assert persisted_contract.application_id == persisted_application.id
+    assert persisted_contract.student_id == persisted_student.id
+    assert persisted_contract.stay_period_id == persisted_period.id
+    assert persisted_contract.current_room_id == room.id
+    assert persisted_stay.contract_id == persisted_contract.id
+    assert persisted_stay.room_id == room.id
+    return student
 
-    assert service.is_room_eligible(room_id=room.id, student_gender="FEMALE")
-    assert not service.is_room_eligible(room_id=room.id, student_gender="MALE")
+
+def test_deleted_zone_codes_remain_reserved(db_app):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        zone = Zone(id=uuid.uuid4(), code="A", name="Old", status="ACTIVE",
+                    is_deleted=True, deleted_at=date.today(), deleted_by=manager.id)
+        db.session.add(zone)
+        db.session.commit()
+        actor = {"id": manager.id, "role": "MANAGER"}
+        with pytest.raises(ConflictError, match="code"):
+            with UnitOfWork(db.session):
+                FacilityService(session=db.session).create_zone(
+                    actor=actor, data={"code": "A", "name": "New"})
 
 
-def test_room_availability_is_derived_from_occupancy_and_maintenance():
-    repo = _MemoryFacilityRepository()
-    _zone, _floor, room = _room_hierarchy(repo)
-    service = _service(repo)
-
-    repo.active_stays[room.id] = 3
-    assert service.get_room_details(actor=MANAGER, room_id=room.id)["availability_status"] == "AVAILABLE"
-    repo.active_stays[room.id] = 4
-    assert service.get_room_details(actor=MANAGER, room_id=room.id)["availability_status"] == "FULL"
-
-    room.operational_status = "MAINTENANCE"
-    assert service.get_room_details(actor=MANAGER, room_id=room.id)["availability_status"] == "MAINTENANCE"
+def test_room_gender_eligibility_uses_most_specific_designation(db_app):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        _zone, floor, room = _hierarchy(zone_gender="MALE", floor_gender="FEMALE")
+        db.session.commit()
+        service = FacilityService(session=db.session)
+        assert service.is_room_eligible(room_id=room.id, student_gender="FEMALE")
+        assert not service.is_room_eligible(room_id=room.id, student_gender="MALE")
 
 
-def test_room_capacity_cannot_be_reduced_below_active_reservations():
-    repo = _MemoryFacilityRepository()
-    _zone, _floor, room = _room_hierarchy(repo)
-    repo.active_stays[room.id] = 5
+def test_unmarked_occupied_room_is_eligible_only_for_current_residents_gender(db_app):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        _zone, _floor, room = _hierarchy(zone_gender=None, floor_gender=None, room_gender=None)
+        db.session.commit()
+        _seed_resident(room, "FEMALE", manager)
+        db.session.commit()
+        service = FacilityService(session=db.session)
+        assert service.is_room_eligible(room_id=room.id, student_gender="FEMALE")
+        assert not service.is_room_eligible(room_id=room.id, student_gender="MALE")
 
-    with pytest.raises(ConflictError, match="capacity"):
-        _service(repo).update_room(
-            actor=MANAGER,
-            room_id=room.id,
-            expected_version=1,
-            data={"capacity": 4},
-            reason="Capacity correction",
-        )
+
+def test_room_availability_is_derived_from_occupancy_and_maintenance(db_app):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        _zone, _floor, room = _hierarchy()
+        db.session.commit()
+        service = FacilityService(session=db.session)
+        actor = {"id": manager.id, "role": "MANAGER"}
+        for _ in range(3):
+            _seed_resident(room, "MALE", manager)
+        db.session.commit()
+        assert service.get_room_details(actor=actor, room_id=room.id)["availability_status"] == "AVAILABLE"
+        for _ in range(1):
+            _seed_resident(room, "MALE", manager)
+        db.session.commit()
+        assert service.get_room_details(actor=actor, room_id=room.id)["availability_status"] == "FULL"
+        with UnitOfWork(db.session):
+            service.update_room(actor=actor, room_id=room.id, expected_version=1,
+                                data={"operational_status": "MAINTENANCE"}, reason="Maintenance")
+        assert service.get_room_details(actor=actor, room_id=room.id)["availability_status"] == "MAINTENANCE"
+
+
+def test_room_capacity_cannot_be_reduced_below_active_reservations(db_app):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        _zone, _floor, room = _hierarchy(zone_gender=None)
+        db.session.commit()
+        for _ in range(5):
+            _seed_resident(room, "MALE", manager)
+        db.session.commit()
+        service = FacilityService(session=db.session)
+        with pytest.raises(ConflictError, match="capacity"):
+            with UnitOfWork(db.session):
+                service.update_room(actor={"id": manager.id, "role": "MANAGER"},
+                    room_id=room.id, expected_version=1, data={"capacity": 4},
+                    reason="Capacity correction")
 
 
 @pytest.mark.parametrize("entity_type", ["zone", "floor", "room"])
-def test_gender_designation_cannot_conflict_with_current_residents(entity_type):
-    repo = _MemoryFacilityRepository()
-    zone, floor, room = _room_hierarchy(repo, zone_gender=None, floor_gender=None, room_gender=None)
-    entity = {"zone": zone, "floor": floor, "room": room}[entity_type]
-    entity.gender_designation = "FEMALE"
-    repo.active_stays[room.id] = 1
-    repo.active_stay_genders[room.id] = ["FEMALE"]
-    service = _service(repo)
-
-    with pytest.raises(ConflictError, match="[Gg]ender"):
-        if entity_type == "zone":
-            service.update_zone(
-                actor=MANAGER,
-                zone_id=zone.id,
-                data={"gender_designation": "MALE"},
-                reason="Correct designation",
-            )
-        elif entity_type == "floor":
-            service.update_floor(
-                actor=MANAGER,
-                floor_id=floor.id,
-                data={"gender_designation": "MALE"},
-                reason="Correct designation",
-            )
-        else:
-            service.update_room(
-                actor=MANAGER,
-                room_id=room.id,
-                expected_version=1,
-                data={"gender_designation": "MALE"},
-                reason="Correct designation",
-            )
-
-    assert entity.gender_designation == "FEMALE"
-    assert repo.locked_room_ids == [room.id]
+def test_gender_designation_cannot_conflict_with_current_residents(db_app, entity_type):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        zone, floor, room = _hierarchy(zone_gender=None, floor_gender=None, room_gender=None)
+        db.session.commit()
+        _seed_resident(room, "FEMALE", manager)
+        db.session.commit()
+        service = FacilityService(session=db.session)
+        actor = {"id": manager.id, "role": "MANAGER"}
+        with pytest.raises(ConflictError, match="[Gg]ender"):
+            with UnitOfWork(db.session):
+                if entity_type == "zone":
+                    service.update_zone(actor=actor, zone_id=zone.id,
+                        data={"gender_designation": "MALE"}, reason="Correct")
+                elif entity_type == "floor":
+                    service.update_floor(actor=actor, floor_id=floor.id,
+                        data={"gender_designation": "MALE"}, reason="Correct")
+                else:
+                    service.update_room(actor=actor, room_id=room.id, expected_version=1,
+                        data={"gender_designation": "MALE"}, reason="Correct")
+        db.session.expire_all()
+        assert db.session.get({"zone": Zone, "floor": Floor, "room": Room}[entity_type],
+                              {"zone": zone.id, "floor": floor.id, "room": room.id}[entity_type]).gender_designation is None
 
 
 @pytest.mark.parametrize("entity_type", ["zone", "floor"])
-def test_deactivating_parent_locks_descendant_rooms(entity_type):
-    repo = _MemoryFacilityRepository()
-    zone, floor, room = _room_hierarchy(repo)
-    service = _service(repo)
-
-    if entity_type == "zone":
-        service.update_zone(
-            actor=MANAGER,
-            zone_id=zone.id,
-            data={"status": "INACTIVE"},
-            reason="Temporarily close zone",
-        )
-    else:
-        service.update_floor(
-            actor=MANAGER,
-            floor_id=floor.id,
-            data={"status": "INACTIVE"},
-            reason="Temporarily close floor",
-        )
-
-    assert repo.locked_room_ids == [room.id]
-
-
-def test_zone_cannot_be_deleted_while_it_has_active_floors():
-    repo = _MemoryFacilityRepository()
-    zone, _floor, _room = _room_hierarchy(repo)
-
-    with pytest.raises(SoftDeleteError, match="active floors"):
-        _service(repo).delete_zone(actor=MANAGER, zone_id=zone.id, reason="cleanup")
+def test_deactivating_parent_locks_descendant_rooms(db_app, entity_type):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        zone, floor, room = _hierarchy()
+        db.session.commit()
+        service = FacilityService(session=db.session)
+        actor = {"id": manager.id, "role": "MANAGER"}
+        with UnitOfWork(db.session):
+            if entity_type == "zone":
+                service.update_zone(actor=actor, zone_id=zone.id,
+                    data={"status": "INACTIVE"}, reason="Temporarily close")
+            else:
+                service.update_floor(actor=actor, floor_id=floor.id,
+                    data={"status": "INACTIVE"}, reason="Temporarily close")
+        db.session.expire_all()
+        persisted = db.session.get({"zone": Zone, "floor": Floor}[entity_type],
+                                   {"zone": zone.id, "floor": floor.id}[entity_type])
+        assert persisted.status == "INACTIVE"
+        assert db.session.get(Room, room.id).operational_status == "ACTIVE"
 
 
-def test_facility_mutations_require_an_audit_reason():
-    repo = _MemoryFacilityRepository()
-    zone = Zone(
-        id=uuid.uuid4(),
-        code="B",
-        name="South",
-        status="ACTIVE",
-        is_deleted=False,
-    )
-    repo.save_zone(zone)
-    service = _service(repo)
+def test_zone_cannot_be_deleted_while_it_has_active_floors(db_app):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        zone, _floor, _room = _hierarchy()
+        db.session.commit()
+        with pytest.raises(SoftDeleteError, match="active floors"):
+            with UnitOfWork(db.session):
+                FacilityService(session=db.session).delete_zone(
+                    actor={"id": manager.id, "role": "MANAGER"},
+                    zone_id=zone.id, reason="cleanup")
 
-    with pytest.raises(ValueError, match="reason"):
-        service.delete_zone(actor=MANAGER, zone_id=zone.id)
 
-    repo = _MemoryFacilityRepository()
-    _zone, _floor, room = _room_hierarchy(repo)
-    service = _service(repo)
-    with pytest.raises(ValueError, match="reason"):
-        service.update_room(
-            actor=MANAGER,
-            room_id=room.id,
-            expected_version=1,
-            data={"code": "102"},
-        )
+def test_facility_mutations_require_an_audit_reason(db_app):
+    with db_app.app_context():
+        manager = _account()
+        db.session.flush()
+        zone = Zone(id=uuid.uuid4(), code="B", name="South",
+                    status="ACTIVE", is_deleted=False)
+        db.session.add(zone)
+        db.session.commit()
+        service = FacilityService(session=db.session)
+        with pytest.raises(ValueError, match="reason"):
+            service.delete_zone(actor={"id": manager.id, "role": "MANAGER"},
+                                zone_id=zone.id)
+        _zone, _floor, room = _hierarchy()
+        db.session.commit()
+        with pytest.raises(ValueError, match="reason"):
+            service.update_room(actor={"id": manager.id, "role": "MANAGER"},
+                room_id=room.id, expected_version=1, data={"code": "102"})

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Any
 
 from app.extensions import db
@@ -52,14 +53,44 @@ class StudentService:
         if not user_id:
             raise ValueError("user_id is required")
 
+        date_of_birth = data.get("date_of_birth")
+        if isinstance(date_of_birth, str):
+            try:
+                date_of_birth = date.fromisoformat(date_of_birth)
+            except ValueError:
+                raise ValueError("date_of_birth must be a valid ISO date") from None
+        if not isinstance(date_of_birth, date):
+            raise ValueError("date_of_birth is required")
+
+        profile_fields = {
+            "gender": 16,
+            "faculty": 120,
+            "class_name": 80,
+            "academic_year": 32,
+        }
+        profile = {}
+        for field, max_length in profile_fields.items():
+            value = data.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{field} is required")
+            value = value.strip()
+            if len(value) > max_length:
+                raise ValueError(f"{field} must be at most {max_length} characters")
+            profile[field] = value
+
         student = Student(
             id=uuid.uuid4(),
             user_id=user_id,
             student_code=student_code,
             full_name=full_name,
             cccd=cccd,
+            date_of_birth=date_of_birth,
+            gender=profile["gender"],
             phone_number=data.get("phone_number") or "",
             address=data.get("address") or "",
+            faculty=profile["faculty"],
+            class_name=profile["class_name"],
+            academic_year=profile["academic_year"],
             version_id=1,
             is_deleted=False,
         )
