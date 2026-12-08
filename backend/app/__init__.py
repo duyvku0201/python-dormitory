@@ -34,6 +34,7 @@ def create_app(environment: str | None = None) -> Flask:
     from app.modules.announcements.routes import announcements_blueprint
     from app.modules.history.routes import history_blueprint
     from app.modules.trash.routes import trash_blueprint
+    from app.modules.dashboard.routes import dashboard_blueprint
 
     configure_session_security(app)
     app.register_blueprint(api_blueprint)
@@ -49,6 +50,7 @@ def create_app(environment: str | None = None) -> Flask:
     app.register_blueprint(announcements_blueprint)
     app.register_blueprint(history_blueprint)
     app.register_blueprint(trash_blueprint)
+    app.register_blueprint(dashboard_blueprint)
 
     from app.api.errors import register_error_handlers
 
