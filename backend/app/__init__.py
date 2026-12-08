@@ -21,6 +21,7 @@ def create_app(environment: str | None = None) -> Flask:
     db.init_app(app)
     migrate.init_app(app, db)
 
+    from app.api.request_context import init_request_context
     from app.security.sessions import configure_session_security
     from app.modules.auth.routes import auth_blueprint
     from app.modules.applications.routes import applications_blueprint
@@ -35,6 +36,7 @@ def create_app(environment: str | None = None) -> Flask:
     from app.modules.history.routes import history_blueprint
     from app.modules.trash.routes import trash_blueprint
 
+    init_request_context(app)
     configure_session_security(app)
     app.register_blueprint(api_blueprint)
     app.register_blueprint(auth_blueprint)
