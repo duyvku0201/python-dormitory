@@ -5,7 +5,7 @@
 ## Trạng thái hiện tại
 
 - Backend (Flask REST API + SQLAlchemy + Alembic + PostgreSQL) đã triển khai các module: `health`, `auth`, `periods`, `facilities`, `students`, `applications`, `contracts`, `billing`, `payments`, `incidents`, `announcements`, `history`, `trash` (Tasks 01–15).
-- Frontend (JavaScript/HTML/CSS/Bootstrap) chưa được khởi tạo; sẽ triển khai ở các task tiếp theo theo [docs/implementation-plan.md](docs/implementation-plan.md).
+- Frontend (JavaScript/HTML/CSS/Bootstrap) có shell và API client; các màn hình nghiệp vụ tiếp tục được triển khai theo [docs/implementation-plan.md](docs/implementation-plan.md).
 
 ## Stack đã thống nhất
 
@@ -208,6 +208,16 @@ Push-Location backend
 python -m pytest -q
 Pop-Location
 ```
+
+### Chạy frontend shell
+
+Đặt `FRONTEND_ORIGIN=http://127.0.0.1:8000` trong `backend\.env` và khởi động lại backend. Trong terminal khác, chạy từ thư mục gốc:
+
+```powershell
+python -m http.server 8000 --bind 127.0.0.1 --directory frontend
+```
+
+Mở `http://127.0.0.1:8000`. Nếu backend không chạy tại `http://127.0.0.1:5000`, sửa thẻ `api-base` trong `frontend\index.html`. Bootstrap được tải qua CDN; stylesheet nội bộ vẫn cung cấp bố cục cơ bản khi CDN không sẵn có. Không phục vụ thư mục gốc repository qua HTTP.
 
 ## Các nhóm API backend đã đăng ký
 

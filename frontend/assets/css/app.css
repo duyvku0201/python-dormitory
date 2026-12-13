@@ -1,0 +1,14 @@
+:root { color-scheme: light; }
+body { margin: 0; color: #17212b; font-family: system-ui, sans-serif; background: #f5f7fa; }
+.container { width: min(100% - 2rem, 72rem); margin-inline: auto; }
+.site-header { background: #12355b; color: white; }
+.header-content { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding-block: 1rem; }
+.site-header a { color: white; }
+.brand { font-weight: 700; font-size: 1.25rem; text-decoration: none; }
+#navigation { display: flex; flex-wrap: wrap; gap: 1rem; flex: 1; }
+.main-content { padding-block: 2rem; }
+.panel { background: white; padding: 1.5rem; border-radius: .5rem; box-shadow: 0 1px 5px #0002; }
+.error { color: #912018; }
+.skip-link { position: absolute; left: -10000px; }
+.skip-link:focus { left: 1rem; top: 1rem; z-index: 10; padding: .5rem; background: white; color: #12355b; }
+:focus-visible { outline: 3px solid #e4a300; outline-offset: 3px; }

@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import uuid
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, session
 
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import parse_json_dict, serialize_user, validate_signup_payload
 from app.modules.auth.service import AuthService
 from app.security.permissions import require_authenticated
-from app.security.sessions import clear_session_actor, get_current_actor, set_session_actor
+from app.security.sessions import (
+    CSRF_TOKEN_KEY,
+    clear_session_actor,
+    get_current_actor,
+    set_session_actor,
+)
 from app.services.unit_of_work import UnitOfWork
 
 auth_blueprint = Blueprint("auth", __name__, url_prefix="/api/v1/auth")
@@ -60,9 +65,12 @@ def logout():
 def me():
     actor = require_authenticated(get_current_actor())
     user = AuthRepository().get_by_id(uuid.UUID(str(actor["id"]))) if _is_uuid(actor["id"]) else None
-    if user is not None:
-        return jsonify({"user": serialize_user(user)}), 200
-    return jsonify({"user": {"id": str(actor["id"]), "role": actor["role"]}}), 200
+    user_data = serialize_user(user) if user is not None else {
+        "id": str(actor["id"]), "role": actor["role"]
+    }
+    response = jsonify({"user": user_data, "csrf_token": session.get(CSRF_TOKEN_KEY)})
+    response.headers["Cache-Control"] = "no-store"
+    return response, 200
 
 
 @auth_blueprint.patch("/users/<user_id>/role")
