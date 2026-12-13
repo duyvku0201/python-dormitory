@@ -7,6 +7,7 @@
 - Pagination for lists, stable sorting and filtering parameters.
 - Mutating versioned resources requires `expected_version`; administrative data changes require `reason`.
 - Error format: `{ "error": { "code": "...", "message": "...", "details": {} } }`.
+- `GET /auth/me` returns the authenticated user and the session's `csrf_token`; the response is not cacheable. Send the token in `X-CSRF-Token` for authenticated mutations.
 - `409` stale version/capacity/duplicate active application; `422` invalid lifecycle transition; `403` role/ownership; `404` missing/hidden resource.
 
 ## 2. Endpoint matrix

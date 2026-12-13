@@ -199,6 +199,27 @@ def test_csrf_blocks_mutating_cookie_request_without_token(db_app, db_client):
     assert resp_ok.status_code == 200
 
 
+def test_me_returns_csrf_token_for_existing_session(db_app, db_client):
+    db_app.config["CSRF_ENABLED"] = True
+    with db_app.app_context():
+        with UnitOfWork():
+            user = AuthService().signup(email="resume@example.com", password="Password123!")
+        user_id = str(user.id)
+    with db_client.session_transaction() as sess:
+        sess["actor_id"] = user_id
+        sess["actor_role"] = "STUDENT"
+        sess["csrf_token"] = "existing-csrf-token"
+
+    response = db_client.get("/api/v1/auth/me")
+    assert response.status_code == 200
+    assert response.get_json()["csrf_token"] == "existing-csrf-token"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert db_client.post(
+        "/api/v1/auth/logout",
+        headers={"X-CSRF-Token": response.get_json()["csrf_token"]},
+    ).status_code == 200
+
+
 def test_cors_allowlist_headers(db_app, db_client):
     db_app.config["CORS_ALLOWED_ORIGINS"] = ["http://localhost:5500"]
     client = db_client
