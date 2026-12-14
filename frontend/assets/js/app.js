@@ -2,6 +2,8 @@ import { API_BASE } from "./config.js";
 import { ApiClient } from "./api-client.js";
 import { AuthState } from "./auth-state.js";
 import { Router } from "./router.js";
+import { logout, renderLogin, renderRegister } from "./modules/auth.js";
+import { renderProfile } from "./modules/profile.js";
 
 export const api = new ApiClient(API_BASE);
 export const auth = new AuthState(api);
@@ -9,6 +11,7 @@ export const auth = new AuthState(api);
 const main = document.querySelector("#main");
 const nav = document.querySelector("#navigation");
 const sessionLabel = document.querySelector("#session-label");
+let router;
 
 document.querySelector(".skip-link").addEventListener("click", (event) => {
   event.preventDefault();
@@ -28,15 +31,62 @@ function renderHome(container) {
   container.append(section);
 }
 
+function renderNavigation() {
+  nav.replaceChildren();
+  sessionLabel.textContent = auth.user ? `Vai trò: ${auth.user.role}` : "Chưa đăng nhập";
+  const addLink = (path, text) => {
+    const link = document.createElement("a");
+    link.href = `#${path}`;
+    link.textContent = text;
+    nav.append(link);
+  };
+  addLink("/", "Trang chủ");
+  if (!auth.user) {
+    addLink("/login", "Đăng nhập");
+    addLink("/register", "Đăng ký");
+    return;
+  }
+  if (auth.user.role === "STUDENT") addLink("/profile", "Hồ sơ");
+  const button = document.createElement("button");
+  button.className = "nav-button";
+  button.type = "button";
+  button.textContent = "Đăng xuất";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await logout(context);
+    } catch (error) {
+      sessionLabel.textContent = `Không thể đăng xuất: ${error.message}`;
+      sessionLabel.setAttribute("role", "alert");
+      button.disabled = false;
+    }
+  });
+  nav.append(button);
+}
+
+const context = {
+  api, auth,
+  afterSession() {
+    sessionLabel.removeAttribute("role");
+    renderNavigation();
+  },
+  navigate(path) {
+    if (location.hash === `#${path}`) router.render();
+    else location.hash = path;
+  }
+};
+
 async function start() {
   try {
     await auth.load();
-    sessionLabel.textContent = auth.user ? `Vai trò: ${auth.user.role}` : "Chưa đăng nhập";
-    const home = document.createElement("a");
-    home.href = "#/";
-    home.textContent = "Trang chủ";
-    nav.append(home);
-    new Router(main, auth, { "/": { render: renderHome } }).start();
+    renderNavigation();
+    router = new Router(main, auth, {
+      "/": { render: renderHome },
+      "/login": { render: (container) => renderLogin(container, context) },
+      "/register": { render: (container) => renderRegister(container, context) },
+      "/profile": { roles: ["STUDENT"], render: (container) => renderProfile(container, context) }
+    });
+    router.start();
   } catch (error) {
     main.replaceChildren();
     const message = document.createElement("p");

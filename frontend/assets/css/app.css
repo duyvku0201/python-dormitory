@@ -12,3 +12,9 @@ body { margin: 0; color: #17212b; font-family: system-ui, sans-serif; background
 .skip-link { position: absolute; left: -10000px; }
 .skip-link:focus { left: 1rem; top: 1rem; z-index: 10; padding: .5rem; background: white; color: #12355b; }
 :focus-visible { outline: 3px solid #e4a300; outline-offset: 3px; }
+.form-field { margin-bottom: 1rem; }
+.form-field label { display: block; font-weight: 600; margin-bottom: .25rem; }
+.form-field input, .form-field select { width: min(100%, 32rem); padding: .5rem; border: 1px solid #667; border-radius: .25rem; }
+.button { border: 0; border-radius: .25rem; padding: .55rem 1rem; background: #12355b; color: white; cursor: pointer; }
+.button:disabled { opacity: .6; cursor: wait; }
+.nav-button { background: none; border: 0; color: white; text-decoration: underline; cursor: pointer; padding: 0; }

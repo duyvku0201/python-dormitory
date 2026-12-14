@@ -220,6 +220,43 @@ def test_me_returns_csrf_token_for_existing_session(db_app, db_client):
     ).status_code == 200
 
 
+def test_registration_creates_profile_atomically_and_rejects_duplicate(db_app, db_client):
+    profile = {
+        "student_code": "SV-001", "full_name": "Synthetic Student",
+        "cccd": "000000000001", "date_of_birth": "2004-01-02",
+        "gender": "FEMALE", "phone_number": "0000000000",
+        "address": "Synthetic address", "faculty": "Computing",
+        "class_name": "A1", "academic_year": "2023",
+    }
+    response = db_client.post("/api/v1/auth/register", json={
+        "email": "one@example.com", "password": "Password123!", "profile": profile,
+    })
+    assert response.status_code == 201
+    assert response.get_json()["user"]["role"] == "STUDENT"
+    assert db_client.post("/api/v1/auth/logout").status_code == 200
+    duplicate = db_client.post("/api/v1/auth/register", json={
+        "email": "two@example.com", "password": "Password123!", "profile": profile,
+    })
+    assert duplicate.status_code in (400, 409)
+    duplicate_cccd = db_client.post("/api/v1/auth/register", json={
+        "email": "three@example.com", "password": "Password123!",
+        "profile": {**profile, "student_code": "SV-003"},
+    })
+    assert duplicate_cccd.status_code in (400, 409)
+    with db_app.app_context():
+        assert AuthRepository().get_by_email("two@example.com") is None
+        assert AuthRepository().get_by_email("three@example.com") is None
+
+
+def test_registration_rejects_invalid_profile_without_creating_account(db_app, db_client):
+    response = db_client.post("/api/v1/auth/register", json={
+        "email": "invalid-profile@example.com", "password": "Password123!", "profile": {},
+    })
+    assert response.status_code == 400
+    with db_app.app_context():
+        assert AuthRepository().get_by_email("invalid-profile@example.com") is None
+
+
 def test_cors_allowlist_headers(db_app, db_client):
     db_app.config["CORS_ALLOWED_ORIGINS"] = ["http://localhost:5500"]
     client = db_client

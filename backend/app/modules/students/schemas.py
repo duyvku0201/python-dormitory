@@ -16,7 +16,7 @@ def mask_national_id(national_id: str | None) -> str | None:
 
 def serialize_student(student: Any, *, mask_pii: bool = True) -> dict[str, Any]:
     cccd = mask_national_id(student.cccd) if mask_pii else student.cccd
-    return {
+    result = {
         "id": str(student.id),
         "user_id": str(student.user_id),
         "student_code": student.student_code,
@@ -27,3 +27,13 @@ def serialize_student(student: Any, *, mask_pii: bool = True) -> dict[str, Any]:
         "version_id": getattr(student, "version_id", 1),
         "is_deleted": bool(getattr(student, "is_deleted", False)),
     }
+    if not mask_pii:
+        birth = getattr(student, "date_of_birth", None)
+        result.update({
+            "date_of_birth": birth.isoformat() if birth is not None else None,
+            "gender": getattr(student, "gender", None),
+            "faculty": getattr(student, "faculty", None),
+            "class_name": getattr(student, "class_name", None),
+            "academic_year": getattr(student, "academic_year", None),
+        })
+    return result
