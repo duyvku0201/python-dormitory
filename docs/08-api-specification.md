@@ -8,6 +8,7 @@
 - Mutating versioned resources requires `expected_version`; administrative data changes require `reason`.
 - Error format: `{ "error": { "code": "...", "message": "...", "details": {} } }`.
 - `GET /auth/me` returns the authenticated user and the session's `csrf_token`; the response is not cacheable. Send the token in `X-CSRF-Token` for authenticated mutations.
+- `POST /auth/register` accepts an optional `profile` object with student profile fields. When supplied, account and profile are created atomically. `GET /students/me` and `PATCH /students/me` access the current Student's profile.
 - `409` stale version/capacity/duplicate active application; `422` invalid lifecycle transition; `403` role/ownership; `404` missing/hidden resource.
 
 ## 2. Endpoint matrix

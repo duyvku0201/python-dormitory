@@ -126,6 +126,13 @@ class StudentService:
         require_owner_or_roles(actor, student.user_id, {ROLE_ADMIN, ROLE_MANAGER})
         return student
 
+    def get_own_student(self, *, actor: dict[str, Any] | None) -> Student:
+        verified = require_roles(actor, {ROLE_STUDENT})
+        student = self.repo.get_by_user_id(verified["id"])
+        if student is None:
+            raise LookupError("Student profile not found")
+        return student
+
     def update_student(
         self,
         *,

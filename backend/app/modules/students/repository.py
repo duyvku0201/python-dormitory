@@ -20,6 +20,13 @@ class StudentRepository:
     def get_by_id(self, student_id: Any) -> Student | None:
         return self.session.get(Student, student_id)
 
+    def get_by_user_id(self, user_id: Any) -> Student | None:
+        return (
+            self.session.query(Student)
+            .filter(Student.user_id == user_id, Student.is_deleted.is_(False))
+            .first()
+        )
+
     def get_by_student_code(self, code: str) -> Student | None:
         return (
             self.session.query(Student)

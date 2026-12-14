@@ -40,6 +40,28 @@ def create_student():
     return jsonify({"student": serialize_student(student, mask_pii=False)}), 201
 
 
+@students_blueprint.get("/me")
+def get_own_student():
+    student = StudentService().get_own_student(actor=get_current_actor())
+    return jsonify({"student": serialize_student(student, mask_pii=False)}), 200
+
+
+@students_blueprint.patch("/me")
+def update_own_student():
+    actor = get_current_actor()
+    payload = request.get_json(silent=True) or {}
+    expected_version = int(payload.pop("expected_version", 0))
+    reason = payload.pop("reason", None)
+    service = StudentService()
+    with UnitOfWork():
+        student = service.get_own_student(actor=actor)
+        student = service.update_student(
+            actor=actor, student_id=student.id, expected_version=expected_version,
+            data=payload, reason=reason,
+        )
+    return jsonify({"student": serialize_student(student, mask_pii=False)}), 200
+
+
 @students_blueprint.get("/<student_id>")
 def get_student(student_id: str):
     actor = get_current_actor()

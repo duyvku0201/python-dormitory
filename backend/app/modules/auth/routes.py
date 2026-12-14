@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, request, session
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import parse_json_dict, serialize_user, validate_signup_payload
 from app.modules.auth.service import AuthService
+from app.modules.students.service import StudentService
 from app.security.permissions import require_authenticated
 from app.security.sessions import (
     CSRF_TOKEN_KEY,
@@ -24,10 +25,18 @@ auth_blueprint = Blueprint("auth", __name__, url_prefix="/api/v1/auth")
 def _register_or_signup():
     payload = parse_json_dict(request)
     email, password = validate_signup_payload(payload)
+    profile = payload.get("profile")
+    if "profile" in payload and not isinstance(profile, dict):
+        raise ValueError("profile must be an object")
     service = AuthService()
     with UnitOfWork() as uow:
         user = service.signup(email=email, password=password)
         uow.session.flush()
+        if profile is not None:
+            StudentService().create_student(
+                actor={"id": str(user.id), "role": user.role}, data=profile
+            )
+            uow.session.flush()
         user_id, role, user_data = user.id, user.role, serialize_user(user)
     csrf_token = set_session_actor(user_id, role)
     return jsonify({"user": user_data, "csrf_token": csrf_token}), 201
