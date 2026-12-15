@@ -8,7 +8,7 @@ from typing import Any
 from app.extensions import db
 from app.modules.auth.service import ConflictError
 from app.modules.contracts.repository import ContractRepository
-from app.security.permissions import ROLE_ADMIN, ROLE_MANAGER, require_roles
+from app.security.permissions import ROLE_ADMIN, ROLE_MANAGER, ROLE_STUDENT, require_roles
 from app.services.audit import record_audit_event
 from app.services.unit_of_work import bump_version
 from app.services.versioning import build_snapshot, record_version
@@ -33,6 +33,23 @@ class ContractService:
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError("reason is required")
         return reason.strip()
+
+    def list_contracts(
+        self, *, actor: dict[str, Any] | None, status: str | None, page: int, page_size: int
+    ) -> tuple[list[Any], int]:
+        verified = require_roles(actor, _MANAGER_ROLES | {ROLE_STUDENT})
+        if page < 1 or not 1 <= page_size <= 100:
+            raise ValueError("page must be positive and page_size must be between 1 and 100")
+        if status is not None:
+            status = status.strip().upper()
+            if status not in {"PENDING_PAYMENT", "PENDING_CHECKIN", "ACTIVE", "COMPLETED", "TERMINATED", "CANCELLED"}:
+                raise ValueError("Unsupported contract status")
+        return self.repo.list_contracts(
+            user_id=verified["id"] if verified["role"] == ROLE_STUDENT else None,
+            status=status,
+            page=page,
+            page_size=page_size,
+        )
 
     def terminate(
         self,

@@ -69,6 +69,18 @@ def create_period():
     return jsonify({"period": serialize_period(period)}), 201
 
 
+@periods_blueprint.get("/registration-open")
+def registration_open_periods():
+    page, page_size = _pagination()
+    items, total = PeriodService().list_registration_open(
+        actor=get_current_actor(), page=page, page_size=page_size
+    )
+    return jsonify({
+        "items": [serialize_period(item) for item in items],
+        "total": total, "page": page, "page_size": page_size,
+    })
+
+
 @periods_blueprint.get("/<period_id>")
 def get_period(period_id: str):
     period = PeriodService().get_period(

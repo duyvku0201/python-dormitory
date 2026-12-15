@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from app.extensions import db
@@ -40,6 +41,19 @@ class PeriodRepository:
     def save_period(self, period: StayPeriod) -> StayPeriod:
         self.session.add(period)
         return period
+
+    def list_registration_open(self, *, page: int, page_size: int) -> tuple[list[StayPeriod], int]:
+        today = date.today()
+        query = self.session.query(StayPeriod).filter(
+            StayPeriod.status == "OPEN",
+            StayPeriod.starts_on <= today,
+            StayPeriod.ends_on >= today,
+        )
+        total = query.count()
+        items = query.order_by(StayPeriod.starts_on.desc(), StayPeriod.id).offset(
+            (page - 1) * page_size
+        ).limit(page_size).all()
+        return items, total
 
     def has_issued_invoices(self, period_id: Any) -> bool:
         return (

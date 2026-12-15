@@ -9,6 +9,7 @@
 - Error format: `{ "error": { "code": "...", "message": "...", "details": {} } }`.
 - `GET /auth/me` returns the authenticated user and the session's `csrf_token`; the response is not cacheable. Send the token in `X-CSRF-Token` for authenticated mutations.
 - `POST /auth/register` accepts an optional `profile` object with student profile fields. When supplied, account and profile are created atomically. `GET /students/me` and `PATCH /students/me` access the current Student's profile.
+- `GET /periods/registration-open` lists periods currently accepting Student applications. `GET /contracts` lists contracts scoped to the current Student or all contracts for Admin/Manager; `GET /contracts/{id}/transfer-room-options` lists eligible target rooms for the owning Student's active contract.
 - `409` stale version/capacity/duplicate active application; `422` invalid lifecycle transition; `403` role/ownership; `404` missing/hidden resource.
 
 ## 2. Endpoint matrix

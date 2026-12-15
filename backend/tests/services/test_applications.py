@@ -132,6 +132,122 @@ def test_student_can_reapply_after_rejected_application(db_app):
             assert persisted is not None
 
 
+def test_student_can_list_open_periods_and_only_own_contracts(db_app, db_client):
+    service, (_student_id, period_id, room_id, student_user_id, manager_id) = _setup(db_app)
+    student_actor = {"id": student_user_id, "role": "STUDENT"}
+    manager_actor = {"id": manager_id, "role": "MANAGER"}
+    with db_app.app_context():
+        with UnitOfWork(db.session):
+            application = service().create_application(
+                actor=student_actor, data={"stay_period_id": period_id, "desired_capacity": 4}
+            )
+            application_id = application.id
+        with UnitOfWork(db.session):
+            service().review_application(
+                actor=manager_actor, application_id=application_id, expected_version=1, reason="Reviewed"
+            )
+        with UnitOfWork(db.session):
+            _, contract, _ = service().approve_application(
+                actor=manager_actor, application_id=application_id, expected_version=2,
+                room_id=room_id, due_at=datetime.now(timezone.utc) + timedelta(days=7), reason="Approved",
+            )
+            contract_id = str(contract.id)
+        today = date.today()
+        for name, starts, ends, status in [
+            ("Draft", today - timedelta(days=1), today + timedelta(days=1), "DRAFT"),
+            ("Future", today + timedelta(days=1), today + timedelta(days=30), "OPEN"),
+            ("Past", today - timedelta(days=30), today - timedelta(days=1), "OPEN"),
+        ]:
+            db.session.add(StayPeriod(
+                id=uuid.uuid4(), name=name, starts_on=starts, ends_on=ends, status=status,
+                room_total_price=Decimal("1000.00"), water_fee_per_student=Decimal("90.00"),
+                created_by=manager_id,
+            ))
+        other = _account("STUDENT", "other")
+        db.session.commit()
+        other_id = str(other.id)
+
+    with db_client.session_transaction() as session:
+        session["actor_id"] = str(student_user_id)
+        session["actor_role"] = "STUDENT"
+    periods = db_client.get("/api/v1/periods/registration-open")
+    assert periods.status_code == 200
+    assert [item["id"] for item in periods.get_json()["items"]] == [str(period_id)]
+    contracts = db_client.get("/api/v1/contracts")
+    assert contracts.status_code == 200
+    assert [item["id"] for item in contracts.get_json()["items"]] == [contract_id]
+    assert contracts.get_json()["items"][0]["current_room_id"] == str(room_id)
+    assert contracts.get_json()["items"][0]["room"]["code"] == "101"
+    assert db_client.get("/api/v1/contracts?status=unknown").status_code == 400
+    invoices = db_client.get("/api/v1/invoices").get_json()["items"]
+    assert len(invoices) == 2
+    assert {item["contract_id"] for item in invoices} == {contract_id}
+
+    with db_client.session_transaction() as session:
+        session["actor_id"] = other_id
+        session["actor_role"] = "STUDENT"
+    assert db_client.get("/api/v1/contracts").get_json()["items"] == []
+    assert db_client.get("/api/v1/invoices").get_json()["items"] == []
+
+
+def test_student_can_find_transfer_rooms_for_own_active_contract(db_app, db_client):
+    service, (_student_id, period_id, room_id, student_user_id, manager_id) = _setup(db_app)
+    with db_app.app_context():
+        with UnitOfWork(db.session):
+            application = service().create_application(
+                actor={"id": student_user_id, "role": "STUDENT"},
+                data={"stay_period_id": period_id, "desired_capacity": 4},
+            )
+            application_id = application.id
+        with UnitOfWork(db.session):
+            service().review_application(
+                actor={"id": manager_id, "role": "MANAGER"}, application_id=application_id,
+                expected_version=1, reason="Reviewed",
+            )
+        with UnitOfWork(db.session):
+            _, contract, _ = service().approve_application(
+                actor={"id": manager_id, "role": "MANAGER"}, application_id=application_id,
+                expected_version=2, room_id=room_id,
+                due_at=datetime.now(timezone.utc) + timedelta(days=7), reason="Approved",
+            )
+            contract.status = "ACTIVE"
+            target = Room(
+                id=uuid.uuid4(), floor_id=db.session.get(Room, room_id).floor_id,
+                code="102", capacity=4, operational_status="ACTIVE", version_id=1,
+                is_deleted=False,
+            )
+            wrong_gender = Room(
+                id=uuid.uuid4(), floor_id=target.floor_id, code="103", capacity=4,
+                gender_designation="MALE", operational_status="ACTIVE", version_id=1,
+                is_deleted=False,
+            )
+            maintenance = Room(
+                id=uuid.uuid4(), floor_id=target.floor_id, code="104", capacity=4,
+                operational_status="MAINTENANCE", version_id=1, is_deleted=False,
+            )
+            db.session.add_all([target, wrong_gender, maintenance])
+            contract_id, target_id = str(contract.id), str(target.id)
+        other = _account("STUDENT", "other-transfer")
+        db.session.commit()
+        other_id = str(other.id)
+    with db_client.session_transaction() as session:
+        session["actor_id"] = str(student_user_id)
+        session["actor_role"] = "STUDENT"
+    response = db_client.get(f"/api/v1/contracts/{contract_id}/transfer-room-options")
+    assert response.status_code == 200
+    assert [item["id"] for item in response.get_json()["items"]] == [target_id]
+    assert db_client.get("/api/v1/contracts/not-a-uuid/transfer-room-options").status_code == 400
+    request = db_client.post(f"/api/v1/contracts/{contract_id}/transfer-requests", json={
+        "target_room_id": target_id, "expected_version": 1, "reason": "Synthetic transfer",
+    })
+    assert request.status_code == 201
+    own_contracts = db_client.get("/api/v1/contracts").get_json()["items"]
+    assert own_contracts[0]["has_pending_transfer"] is True
+    with db_client.session_transaction() as session:
+        session["actor_id"] = other_id
+    assert db_client.get(f"/api/v1/contracts/{contract_id}/transfer-room-options").status_code == 403
+
+
 def test_initial_application_snapshot_contains_submission_time(db_app):
     service, (_student_id, period_id, _room_id, student_user_id, _manager_id) = _setup(db_app)
     with db_app.app_context():

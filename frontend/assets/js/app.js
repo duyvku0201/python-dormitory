@@ -4,6 +4,10 @@ import { AuthState } from "./auth-state.js";
 import { Router } from "./router.js";
 import { logout, renderLogin, renderRegister } from "./modules/auth.js";
 import { renderProfile } from "./modules/profile.js";
+import { renderApplications } from "./modules/applications.js";
+import { renderContract } from "./modules/contract.js";
+import { renderInvoices } from "./modules/invoices.js";
+import { renderStudentDashboard } from "./modules/student-dashboard.js";
 
 export const api = new ApiClient(API_BASE);
 export const auth = new AuthState(api);
@@ -46,7 +50,13 @@ function renderNavigation() {
     addLink("/register", "Đăng ký");
     return;
   }
-  if (auth.user.role === "STUDENT") addLink("/profile", "Hồ sơ");
+  if (auth.user.role === "STUDENT") {
+    addLink("/student", "Tổng quan");
+    addLink("/profile", "Hồ sơ");
+    addLink("/applications", "Đơn nội trú");
+    addLink("/contract", "Hợp đồng");
+    addLink("/invoices", "Hóa đơn");
+  }
   const button = document.createElement("button");
   button.className = "nav-button";
   button.type = "button";
@@ -66,6 +76,7 @@ function renderNavigation() {
 
 const context = {
   api, auth,
+  confirm: window.confirm.bind(window),
   afterSession() {
     sessionLabel.removeAttribute("role");
     renderNavigation();
@@ -84,7 +95,11 @@ async function start() {
       "/": { render: renderHome },
       "/login": { render: (container) => renderLogin(container, context) },
       "/register": { render: (container) => renderRegister(container, context) },
-      "/profile": { roles: ["STUDENT"], render: (container) => renderProfile(container, context) }
+      "/profile": { roles: ["STUDENT"], render: (container) => renderProfile(container, context) },
+      "/student": { roles: ["STUDENT"], render: (container) => renderStudentDashboard(container, context) },
+      "/applications": { roles: ["STUDENT"], render: (container) => renderApplications(container, context) },
+      "/contract": { roles: ["STUDENT"], render: (container) => renderContract(container, context) },
+      "/invoices": { roles: ["STUDENT"], render: (container) => renderInvoices(container, context) }
     });
     router.start();
   } catch (error) {
