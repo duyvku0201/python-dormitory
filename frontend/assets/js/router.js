@@ -23,10 +23,15 @@ export class Router {
       this.message("Bạn không có quyền truy cập trang này.");
       return;
     }
+    const page = document.createElement("div");
+    this.main.append(page);
     try {
-      await route.render(this.main);
+      await route.render(page);
     } catch (error) {
-      this.message(error.message || "Không thể tải trang.", true);
+      if (this.main.contains(page)) {
+        this.main.replaceChildren();
+        this.message(error.message || "Không thể tải trang.", true);
+      }
     }
   }
 

@@ -8,6 +8,7 @@ from typing import Any
 from app.extensions import db
 from app.models.application import Application
 from app.models.contract import Contract, ContractTransfer, RoomStay
+from app.models.facility import Floor, Room, Zone
 from app.models.invoice import Invoice, MeterReading
 from app.models.period import StayPeriod
 from app.models.student import Student
@@ -21,6 +22,31 @@ class ContractRepository:
 
     def get_contract(self, contract_id: Any) -> Contract | None:
         return self.session.get(Contract, contract_id)
+
+    def list_contracts(
+        self, *, user_id: Any | None, status: str | None, page: int, page_size: int
+    ) -> tuple[list[tuple[Contract, Room, Floor, Zone, bool]], int]:
+        pending_transfer = self.session.query(ContractTransfer.id).filter(
+            ContractTransfer.contract_id == Contract.id,
+            ContractTransfer.status == "PENDING",
+        ).exists()
+        query = (
+            self.session.query(Contract, Room, Floor, Zone, pending_transfer)
+            .join(Room, Contract.current_room_id == Room.id)
+            .join(Floor, Room.floor_id == Floor.id)
+            .join(Zone, Floor.zone_id == Zone.id)
+        )
+        if user_id is not None:
+            query = query.join(Student, Contract.student_id == Student.id).filter(
+                Student.user_id == user_id, Student.is_deleted.is_(False)
+            )
+        if status:
+            query = query.filter(Contract.status == status)
+        total = query.count()
+        items = query.order_by(Contract.starts_on.desc(), Contract.id).offset(
+            (page - 1) * page_size
+        ).limit(page_size).all()
+        return items, total
 
     def get_contract_for_update(self, contract_id: Any) -> Contract | None:
         return (

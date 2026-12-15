@@ -11,7 +11,7 @@ from app.models.period import ElectricityTariff, StayPeriod
 from app.modules.auth.service import ConflictError
 from app.modules.periods.repository import PeriodRepository
 from app.modules.periods.schemas import validate_period_payload, validate_tariff_payload
-from app.security.permissions import ROLE_ADMIN, ROLE_MANAGER, require_roles
+from app.security.permissions import ROLE_ADMIN, ROLE_MANAGER, ROLE_STUDENT, require_roles
 from app.services.audit import record_audit_event
 
 
@@ -113,6 +113,12 @@ class PeriodService:
     ) -> StayPeriod:
         self._actor(actor)
         return self._require_period(self.repo.get_period(period_id))
+
+    def list_registration_open(
+        self, *, actor: dict[str, Any] | None, page: int, page_size: int
+    ) -> tuple[list[StayPeriod], int]:
+        require_roles(actor, {ROLE_STUDENT})
+        return self.repo.list_registration_open(page=page, page_size=page_size)
 
     def update_period(
         self,

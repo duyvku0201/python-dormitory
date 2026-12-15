@@ -66,6 +66,19 @@ try {
   state.user.role = "MANAGER";
   await router.render();
   assert(target.textContent === "Manager content", "Protected routes must render for an allowed role");
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  const raceRouter = new Router(target, state, {
+    "/slow": { async render(element) { await wait; element.replaceChildren("Stale page"); } },
+    "/fast": { render(element) { element.textContent = "Current page"; } }
+  });
+  location.hash = "/slow";
+  const slow = raceRouter.render();
+  location.hash = "/fast";
+  await raceRouter.render();
+  release();
+  await slow;
+  assert(target.textContent === "Current page", "A slow old route must not replace the current page");
   history.replaceState(null, "", location.pathname + location.search);
 } catch (error) {
   failures.push(`Test setup or execution failed: ${error.message}`);

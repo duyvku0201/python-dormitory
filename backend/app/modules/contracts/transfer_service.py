@@ -70,6 +70,35 @@ class TransferService:
             raise ValueError("page must be positive and page_size must be between 1 and 100")
         return self.repo.list_transfers(status=status, page=page, page_size=page_size)
 
+    def list_target_rooms(
+        self, *, actor: dict[str, Any] | None, contract_id: Any
+    ) -> list[dict[str, Any]]:
+        verified = require_roles(actor, {ROLE_STUDENT})
+        try:
+            contract_id = uuid.UUID(str(contract_id))
+        except (TypeError, ValueError) as error:
+            raise ValueError("contract_id must be a valid UUID") from error
+        contract = self.repo.get_contract(contract_id)
+        if contract is None:
+            raise LookupError("Contract not found")
+        student = self.repo.get_student(contract.student_id)
+        if student is None or student.is_deleted:
+            raise LookupError("Student not found")
+        require_owner_or_roles(verified, student.user_id, _MANAGER_ROLES)
+        if contract.status != "ACTIVE":
+            raise ConflictError("Only active contracts can request a transfer")
+        facilities = FacilityService(repo=self.facility_repo, session=self.session)
+        options = []
+        for room, floor, zone in self.facility_repo.list_room_hierarchies_for_allocation():
+            if room.id == contract.current_room_id:
+                continue
+            if facilities.is_room_eligible(room_id=room.id, student_gender=student.gender):
+                options.append({
+                    "id": str(room.id), "code": room.code, "capacity": room.capacity,
+                    "floor": floor.code, "zone": zone.code,
+                })
+        return sorted(options, key=lambda item: (item["zone"], item["floor"], item["code"]))
+
     def request_transfer(
         self,
         *,
