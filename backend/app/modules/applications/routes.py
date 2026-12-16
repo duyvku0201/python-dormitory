@@ -148,14 +148,22 @@ def application_room_options(application_id: str):
         repo=service.facility_repo,
         session=service.session,
     )
-    return jsonify(
-        {
-            "items": [
-                facility_service.get_room_details(actor=actor, room_id=room.id)
-                for room in rooms
-            ]
-        }
-    )
+    items = []
+    for room in rooms:
+        hierarchy = service.facility_repo.get_room_hierarchy(room.id)
+        if hierarchy is None:
+            raise LookupError("Room hierarchy not found")
+        _, floor, zone = hierarchy
+        item = facility_service.get_room_details(actor=actor, room_id=room.id)
+        item.update({
+            "floor_code": floor.code,
+            "zone_code": zone.code,
+            "effective_gender_designation": (
+                room.gender_designation or floor.gender_designation or zone.gender_designation
+            ),
+        })
+        items.append(item)
+    return jsonify({"items": items})
 
 
 @applications_blueprint.post("/<application_id>/approve")

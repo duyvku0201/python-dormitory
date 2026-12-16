@@ -248,6 +248,25 @@ def test_student_can_find_transfer_rooms_for_own_active_contract(db_app, db_clie
     assert db_client.get(f"/api/v1/contracts/{contract_id}/transfer-room-options").status_code == 403
 
 
+def test_manager_room_options_include_hierarchy_for_disambiguation(db_app, db_client):
+    service, (_student_id, period_id, room_id, student_user_id, manager_id) = _setup(db_app)
+    with db_app.app_context():
+        with UnitOfWork(db.session):
+            application = service().create_application(
+                actor={"id": student_user_id, "role": "STUDENT"},
+                data={"stay_period_id": period_id, "desired_capacity": 4},
+            )
+            application_id = str(application.id)
+    with db_client.session_transaction() as session:
+        session["actor_id"] = str(manager_id)
+        session["actor_role"] = "MANAGER"
+    response = db_client.get(f"/api/v1/applications/{application_id}/room-options")
+    assert response.status_code == 200
+    room = next(item for item in response.get_json()["items"] if item["id"] == str(room_id))
+    assert room["floor_code"] == "1"
+    assert room["zone_code"].startswith("Z-")
+
+
 def test_initial_application_snapshot_contains_submission_time(db_app):
     service, (_student_id, period_id, _room_id, student_user_id, _manager_id) = _setup(db_app)
     with db_app.app_context():
