@@ -8,6 +8,11 @@ import { renderApplications } from "./modules/applications.js";
 import { renderContract } from "./modules/contract.js";
 import { renderInvoices } from "./modules/invoices.js";
 import { renderStudentDashboard } from "./modules/student-dashboard.js";
+import { renderStudents } from "./modules/students.js";
+import { renderFacilities } from "./modules/facilities.js";
+import { renderPeriods } from "./modules/periods.js";
+import { renderApplicationReview } from "./modules/application-review.js";
+import { renderTrash } from "./modules/trash.js";
 
 export const api = new ApiClient(API_BASE);
 export const auth = new AuthState(api);
@@ -56,6 +61,12 @@ function renderNavigation() {
     addLink("/applications", "Đơn nội trú");
     addLink("/contract", "Hợp đồng");
     addLink("/invoices", "Hóa đơn");
+  } else if (["ADMIN", "MANAGER"].includes(auth.user.role)) {
+    addLink("/students", "Sinh viên");
+    addLink("/facilities", "Cơ sở vật chất");
+    addLink("/periods", "Kỳ nội trú");
+    addLink("/applications", "Xét duyệt đơn");
+    addLink("/trash", "Thùng rác");
   }
   const button = document.createElement("button");
   button.className = "nav-button";
@@ -77,6 +88,8 @@ function renderNavigation() {
 const context = {
   api, auth,
   confirm: window.confirm.bind(window),
+  prompt: window.prompt.bind(window),
+  reload() { router.render(); },
   afterSession() {
     sessionLabel.removeAttribute("role");
     renderNavigation();
@@ -97,9 +110,17 @@ async function start() {
       "/register": { render: (container) => renderRegister(container, context) },
       "/profile": { roles: ["STUDENT"], render: (container) => renderProfile(container, context) },
       "/student": { roles: ["STUDENT"], render: (container) => renderStudentDashboard(container, context) },
-      "/applications": { roles: ["STUDENT"], render: (container) => renderApplications(container, context) },
+      "/applications": {
+        roles: ["STUDENT", "MANAGER", "ADMIN"],
+        render: (container) => auth.user.role === "STUDENT"
+          ? renderApplications(container, context) : renderApplicationReview(container, context)
+      },
       "/contract": { roles: ["STUDENT"], render: (container) => renderContract(container, context) },
-      "/invoices": { roles: ["STUDENT"], render: (container) => renderInvoices(container, context) }
+      "/invoices": { roles: ["STUDENT"], render: (container) => renderInvoices(container, context) },
+      "/students": { roles: ["MANAGER", "ADMIN"], render: (container) => renderStudents(container, context) },
+      "/facilities": { roles: ["MANAGER", "ADMIN"], render: (container) => renderFacilities(container, context) },
+      "/periods": { roles: ["MANAGER", "ADMIN"], render: (container) => renderPeriods(container, context) },
+      "/trash": { roles: ["MANAGER", "ADMIN"], render: (container) => renderTrash(container, context) }
     });
     router.start();
   } catch (error) {
