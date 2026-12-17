@@ -13,6 +13,10 @@ import { renderFacilities } from "./modules/facilities.js";
 import { renderPeriods } from "./modules/periods.js";
 import { renderApplicationReview } from "./modules/application-review.js";
 import { renderTrash } from "./modules/trash.js";
+import { renderManagerContracts } from "./modules/contracts.js";
+import { renderBilling } from "./modules/billing.js";
+import { renderIncidents } from "./modules/incidents.js";
+import { renderAnnouncements } from "./modules/announcements.js";
 
 export const api = new ApiClient(API_BASE);
 export const auth = new AuthState(api);
@@ -61,11 +65,17 @@ function renderNavigation() {
     addLink("/applications", "Đơn nội trú");
     addLink("/contract", "Hợp đồng");
     addLink("/invoices", "Hóa đơn");
+    addLink("/incidents", "Sự cố");
+    addLink("/announcements", "Thông báo");
   } else if (["ADMIN", "MANAGER"].includes(auth.user.role)) {
     addLink("/students", "Sinh viên");
     addLink("/facilities", "Cơ sở vật chất");
     addLink("/periods", "Kỳ nội trú");
     addLink("/applications", "Xét duyệt đơn");
+    addLink("/contracts", "Hợp đồng");
+    addLink("/billing", "Thu phí");
+    addLink("/incidents", "Sự cố");
+    addLink("/announcements", "Thông báo");
     addLink("/trash", "Thùng rác");
   }
   const button = document.createElement("button");
@@ -120,7 +130,11 @@ async function start() {
       "/students": { roles: ["MANAGER", "ADMIN"], render: (container) => renderStudents(container, context) },
       "/facilities": { roles: ["MANAGER", "ADMIN"], render: (container) => renderFacilities(container, context) },
       "/periods": { roles: ["MANAGER", "ADMIN"], render: (container) => renderPeriods(container, context) },
-      "/trash": { roles: ["MANAGER", "ADMIN"], render: (container) => renderTrash(container, context) }
+      "/trash": { roles: ["MANAGER", "ADMIN"], render: (container) => renderTrash(container, context) },
+      "/contracts": { roles: ["MANAGER", "ADMIN"], render: (container) => renderManagerContracts(container, context) },
+      "/billing": { roles: ["MANAGER", "ADMIN"], render: (container) => renderBilling(container, context) },
+      "/incidents": { roles: ["STUDENT", "MANAGER", "ADMIN"], render: (container) => renderIncidents(container, context) },
+      "/announcements": { roles: ["STUDENT", "MANAGER", "ADMIN"], render: (container) => renderAnnouncements(container, context) }
     });
     router.start();
   } catch (error) {
