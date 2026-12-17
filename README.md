@@ -5,7 +5,7 @@
 ## Trạng thái hiện tại
 
 - Backend (Flask REST API + SQLAlchemy + Alembic + PostgreSQL) đã triển khai các module: `health`, `auth`, `periods`, `facilities`, `students`, `applications`, `contracts`, `billing`, `payments`, `incidents`, `announcements`, `history`, `trash` (Tasks 01–15).
-- Frontend (JavaScript/HTML/CSS/Bootstrap) có các luồng sinh viên và màn hình quản lý dữ liệu, kỳ, phân phòng và thùng rác; các workflow còn lại tiếp tục theo [docs/implementation-plan.md](docs/implementation-plan.md).
+- Frontend (JavaScript/HTML/CSS/Bootstrap) có các luồng sinh viên và màn hình quản lý dữ liệu, phân phòng, hợp đồng, thu phí, sự cố và thông báo; các workflow còn lại tiếp tục theo [docs/implementation-plan.md](docs/implementation-plan.md).
 
 ## Stack đã thống nhất
 
