@@ -17,6 +17,8 @@ import { renderManagerContracts } from "./modules/contracts.js";
 import { renderBilling } from "./modules/billing.js";
 import { renderIncidents } from "./modules/incidents.js";
 import { renderAnnouncements } from "./modules/announcements.js";
+import { renderDashboard } from "./modules/dashboard.js";
+import { renderAudit, renderHistory } from "./modules/history.js";
 
 export const api = new ApiClient(API_BASE);
 export const auth = new AuthState(api);
@@ -68,6 +70,7 @@ function renderNavigation() {
     addLink("/incidents", "Sự cố");
     addLink("/announcements", "Thông báo");
   } else if (["ADMIN", "MANAGER"].includes(auth.user.role)) {
+    addLink("/dashboard", "Dashboard");
     addLink("/students", "Sinh viên");
     addLink("/facilities", "Cơ sở vật chất");
     addLink("/periods", "Kỳ nội trú");
@@ -77,6 +80,8 @@ function renderNavigation() {
     addLink("/incidents", "Sự cố");
     addLink("/announcements", "Thông báo");
     addLink("/trash", "Thùng rác");
+    addLink("/history", "Lịch sử");
+    if (auth.user.role === "ADMIN") addLink("/audit", "Kiểm toán");
   }
   const button = document.createElement("button");
   button.className = "nav-button";
@@ -134,7 +139,10 @@ async function start() {
       "/contracts": { roles: ["MANAGER", "ADMIN"], render: (container) => renderManagerContracts(container, context) },
       "/billing": { roles: ["MANAGER", "ADMIN"], render: (container) => renderBilling(container, context) },
       "/incidents": { roles: ["STUDENT", "MANAGER", "ADMIN"], render: (container) => renderIncidents(container, context) },
-      "/announcements": { roles: ["STUDENT", "MANAGER", "ADMIN"], render: (container) => renderAnnouncements(container, context) }
+      "/announcements": { roles: ["STUDENT", "MANAGER", "ADMIN"], render: (container) => renderAnnouncements(container, context) },
+      "/dashboard": { roles: ["MANAGER", "ADMIN"], render: (container) => renderDashboard(container, context) },
+      "/history": { roles: ["MANAGER", "ADMIN"], render: (container) => renderHistory(container, context) },
+      "/audit": { roles: ["ADMIN"], render: (container) => renderAudit(container, context) }
     });
     router.start();
   } catch (error) {

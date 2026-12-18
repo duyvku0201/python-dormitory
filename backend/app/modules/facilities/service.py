@@ -480,19 +480,8 @@ class FacilityService:
             return False
         return self.is_gender_eligible(room, floor, zone, student_gender)
 
-    def update_room(
-        self,
-        *,
-        actor: dict[str, Any] | None,
-        room_id: Any,
-        expected_version: int,
-        data: dict[str, Any],
-        reason: str | None = None,
-    ) -> Room:
-        verified = self._actor(actor)
-        reason = self._reason(reason)
-        room = self.repo.get_room_for_update(room_id)
-        room = self._require_resource(room, "Room")
+    def validate_room_changes(self, room: Room, data: dict[str, Any]) -> dict[str, Any]:
+        self._require_resource(room, "Room")
         values = validate_room_payload(data, partial=True)
         if "code" in values:
             existing = self.repo.get_room_by_code(room.floor_id, values["code"])
@@ -512,6 +501,22 @@ class FacilityService:
                 or zone.gender_designation
             )
             self._ensure_gender_compatible(room.id, designation)
+        return values
+
+    def update_room(
+        self,
+        *,
+        actor: dict[str, Any] | None,
+        room_id: Any,
+        expected_version: int,
+        data: dict[str, Any],
+        reason: str | None = None,
+    ) -> Room:
+        verified = self._actor(actor)
+        reason = self._reason(reason)
+        room = self.repo.get_room_for_update(room_id)
+        room = self._require_resource(room, "Room")
+        values = self.validate_room_changes(room, data)
 
         previous_version = room.version_id
         new_version = bump_version(room, expected_version)
