@@ -41,7 +41,8 @@ No bulk ORM update/delete for versioned entities because it bypasses per-row ORM
 - Admin/Manager can list snapshots, view one snapshot and request comparison by version IDs.
 - Student cannot read history; student reads only current own profile/application/contract/invoice status.
 - Restore loads old snapshot, checks current relationships, capacity, payment status and business state, then writes its values as the next version. Never delete or rewrite snapshots.
-- Every restore requires reason and audit action with `source_version_no`.
+- Room snapshots use the same code, capacity and gender checks as room edits. Transaction lifecycle states and contract end dates cannot be changed through restore; use the corresponding business workflow.
+- Every restore requires reason and audit action with `source_version_no`. A paid invoice cannot be restored to an unpaid/void state or to a different amount.
 - A paid invoice/payment cannot be rolled back by snapshot restore; use void/adjustment and immutable financial event. This rule is a design call requiring user approval.
 
 ## 6. Transaction examples

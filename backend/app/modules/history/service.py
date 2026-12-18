@@ -14,6 +14,7 @@ from app.models.facility import Room
 from app.models.invoice import Invoice
 from app.models.payment import PaymentEvent
 from app.models.student import Student
+from app.modules.facilities.service import FacilityService
 from app.modules.history.repository import HistoryRepository, _to_uuid
 from app.security.permissions import ROLE_ADMIN, ROLE_MANAGER, require_roles
 from app.services.audit import record_audit_event
@@ -107,11 +108,31 @@ class HistoryService:
             raise LookupError("Version snapshot not found")
 
         model_cls = _ENTITY_MODELS[normalized]
-        entity = self.session.get(model_cls, _to_uuid(entity_id, "entity_id"))
+        parsed_id = _to_uuid(entity_id, "entity_id")
+        facility_service = FacilityService(session=self.session) if normalized == "ROOM" else None
+        entity = (
+            facility_service.repo.get_room_for_update(parsed_id)
+            if facility_service is not None
+            else self.session.get(model_cls, parsed_id)
+        )
         if entity is None:
             raise LookupError(f"{normalized} not found")
 
         snapshot_data = target_snapshot.snapshot_json or {}
+        if facility_service is not None:
+            facility_service.validate_room_changes(
+                entity,
+                {field: snapshot_data[field] for field in _RESTORABLE_FIELDS["ROOM"] if field in snapshot_data},
+            )
+        if normalized in {"APPLICATION", "CONTRACT", "INVOICE"}:
+            if "status" in snapshot_data and snapshot_data["status"] != entity.status:
+                raise RestoreError("Cannot change a transaction's lifecycle state through restore")
+            if (
+                normalized == "CONTRACT"
+                and "ends_on" in snapshot_data
+                and _coerce_field(model_cls, "ends_on", snapshot_data["ends_on"]) != entity.ends_on
+            ):
+                raise RestoreError("Cannot change a contract's end date through restore")
 
         # Guard: restoring a paid invoice cannot erase payment or revert PAID status
         if normalized == "INVOICE":
@@ -123,6 +144,12 @@ class HistoryService:
             )
             if (entity.status == "PAID" or has_payment) and snapshot_data.get("status") != "PAID":
                 raise RestoreError("Cannot restore a paid invoice to an unpaid or void state")
+            if (
+                (entity.status == "PAID" or has_payment)
+                and "amount" in snapshot_data
+                and _coerce_field(model_cls, "amount", snapshot_data["amount"]) != entity.amount
+            ):
+                raise RestoreError("Cannot change the amount of a paid invoice through restore")
 
         prev_version = entity.version_id
         new_version = bump_version(entity, expected_version)

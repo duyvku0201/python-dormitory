@@ -6,12 +6,14 @@ import uuid
 
 from app.extensions import db
 from app.models.account import UserAccount
+from app.models.contract import Contract, RoomStay
 from app.models.facility import Floor, Room, Zone
 from app.models.history import AuditEvent, EntityVersion
 from app.models.invoice import Invoice
 from app.models.payment import PaymentEvent
 from app.security.sessions import CSRF_TOKEN_KEY, SESSION_ROLE_KEY, SESSION_USER_ID_KEY
 from app.services.versioning import build_snapshot, record_version
+from tests.services.test_room_allocation import _seed_active_resident
 
 
 def _login_as(client, user_id, role):
@@ -169,6 +171,77 @@ def test_restore_paid_invoice_to_unpaid_is_rejected_and_preserves_payment(db_app
     with db_app.app_context():
         assert db.session.get(PaymentEvent, uuid.UUID(ctx["payment_id"])) is not None
         assert db.session.get(Invoice, uuid.UUID(ctx["invoice_id"])).status == "PAID"
+
+
+def test_restore_paid_invoice_cannot_change_settled_amount(db_app, db_client):
+    ctx = _seed_history_data(db_app)
+    with db_app.app_context():
+        invoice = db.session.get(Invoice, uuid.UUID(ctx["invoice_id"]))
+        snapshot = build_snapshot(invoice)
+        snapshot["amount"] = "1.00"
+        record_version(
+            session=db.session, entity_type="INVOICE", entity_id=invoice.id,
+            version_no=2, snapshot=snapshot, actor_id=uuid.UUID(ctx["manager_id"]),
+            reason="Synthetic historical snapshot",
+        )
+        db.session.commit()
+    _login_as(db_client, ctx["manager_id"], "MANAGER")
+    response = db_client.post(
+        f"/api/v1/history/INVOICE/{ctx['invoice_id']}/restore",
+        json={"version_no": 2, "expected_version": 2, "reason": "Attempt to change settled amount"},
+    )
+    assert response.status_code == 409
+    with db_app.app_context():
+        assert db.session.get(Invoice, uuid.UUID(ctx["invoice_id"])).amount == Decimal("100000.00")
+        assert db.session.get(PaymentEvent, uuid.UUID(ctx["payment_id"])).amount == Decimal("100000.00")
+
+
+def test_restore_room_cannot_reduce_capacity_below_occupancy(db_app, db_client):
+    ctx = _seed_history_data(db_app)
+    with db_app.app_context():
+        room = db.session.get(Room, uuid.UUID(ctx["room_id"]))
+        manager = db.session.get(UserAccount, uuid.UUID(ctx["manager_id"]))
+        room.capacity = 6
+        db.session.flush()
+        for _ in range(5):
+            _seed_active_resident(room, "MALE", manager)
+        db.session.commit()
+    _login_as(db_client, ctx["manager_id"], "MANAGER")
+    response = db_client.post(
+        f"/api/v1/history/ROOM/{ctx['room_id']}/restore",
+        json={"version_no": 1, "expected_version": 2, "reason": "Attempt to reduce capacity"},
+    )
+    assert response.status_code == 409
+    with db_app.app_context():
+        assert db.session.get(Room, uuid.UUID(ctx["room_id"])).capacity == 6
+
+
+def test_restore_contract_cannot_reverse_lifecycle_without_workflow(db_app, db_client):
+    ctx = _seed_history_data(db_app)
+    with db_app.app_context():
+        room = db.session.get(Room, uuid.UUID(ctx["room_id"]))
+        manager = db.session.get(UserAccount, uuid.UUID(ctx["manager_id"]))
+        student = _seed_active_resident(room, "MALE", manager)
+        contract = db.session.query(Contract).filter_by(student_id=student.id).one()
+        record_version(session=db.session, entity_type="CONTRACT", entity_id=contract.id,
+                       version_no=1, snapshot=build_snapshot(contract), actor_id=manager.id,
+                       reason="Reserved")
+        contract.status = "ACTIVE"
+        contract.version_id = 2
+        db.session.query(RoomStay).filter_by(contract_id=contract.id).one().status = "OCCUPIED"
+        record_version(session=db.session, entity_type="CONTRACT", entity_id=contract.id,
+                       version_no=2, snapshot=build_snapshot(contract), actor_id=manager.id,
+                       reason="Activated")
+        contract_id = str(contract.id)
+        db.session.commit()
+    _login_as(db_client, ctx["manager_id"], "MANAGER")
+    response = db_client.post(
+        f"/api/v1/history/CONTRACT/{contract_id}/restore",
+        json={"version_no": 1, "expected_version": 2, "reason": "Attempt lifecycle reversal"},
+    )
+    assert response.status_code == 409
+    with db_app.app_context():
+        assert db.session.get(Contract, uuid.UUID(contract_id)).status == "ACTIVE"
 
 
 def test_student_denied_history_and_only_admin_can_read_audit_events(db_app, db_client):
