@@ -56,9 +56,10 @@ export function showError(container, error, context) {
   }
 }
 
-export function actionButton(text, action, context) {
+export function actionButton(text, action, context, actionName) {
   const wrapper = element("div");
   const button = element("button", text, "button");
+  if (actionName) button.dataset.action = actionName;
   button.type = "button";
   const result = feedback();
   wrapper.append(button, result.status, result.error);
