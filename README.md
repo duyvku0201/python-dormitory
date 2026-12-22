@@ -97,6 +97,34 @@ psql -U postgres -c "CREATE DATABASE dormitory_test;"
 
 Nếu dùng tài khoản PostgreSQL khác `postgres`, thay `postgres` bằng user của bạn và đảm bảo `DATABASE_URL`, `TEST_DATABASE_URL` trong `backend\.env` khớp với user/password/host/port.
 
+#### Database mẫu để kiểm thử thủ công
+
+Thay vì chạy migration ở Bước 5 trên database mới, có thể nhập file
+[dormitory.sql](dormitory.sql), gồm toàn bộ schema hiện tại và dữ liệu mẫu:
+
+```powershell
+psql -U postgres -c "CREATE DATABASE dormitory_demo;"
+psql -U postgres -d dormitory_demo -v ON_ERROR_STOP=1 -f .\dormitory.sql
+```
+
+Chỉ nhập vào **database trống**, không nhập lại vào database đã có schema hoặc dữ liệu.
+Đổi tên database trong `DATABASE_URL` của `backend\.env` thành `dormitory_demo`.
+File đã ghi nhận migration `0002_contract_transfers`; không cần chạy lại migration
+ban đầu, nhưng vẫn chạy `db upgrade` khi dự án có migration mới.
+
+Dữ liệu gồm 3 tòa, mỗi tòa 5 tầng, mỗi tầng 30 phòng (450 phòng, sức chứa mặc định
+4 người). Mã phòng có dạng `<tầng><số phòng 2 chữ số>-<tòa>`; ví dụ `230-2`.
+Các tài khoản dùng chung mật khẩu **`Test1234!`**:
+
+| Vai trò | Email |
+| --- | --- |
+| Administrator | `admin@example.com` |
+| Dormitory Manager | `manager@example.com` |
+| Student | `student@example.com` |
+
+Tài khoản sinh viên có sẵn hồ sơ mẫu. Chỉ dùng database và mật khẩu mẫu trong môi
+trường kiểm thử cục bộ, không dùng trong production.
+
 ### Bước 5: Chạy database migrations
 
 Ứng dụng backend tự nạp `backend\.env` khi khởi động qua `wsgi.py` / `flask --app wsgi`. Chạy lệnh trong thư mục `backend`:
