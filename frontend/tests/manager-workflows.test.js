@@ -57,6 +57,34 @@ try {
   contractStatus = "ACTIVE";
 
   await renderBilling(target, context);
+  const createInvoice = target.querySelector('[data-action="create-invoice"]');
+  check(Boolean(createInvoice), "Manager billing must provide manual invoice creation");
+  for (const [name,value] of Object.entries({
+    type:"FEE", student_id:"student", period_start:"2026-12-01", period_end:"2026-12-31",
+    amount:"125.50", due_at:"2026-12-30T12:00", reason:"Admin fee"
+  })) createInvoice.elements[name].value=value;
+  createInvoice.dispatchEvent(new Event("submit", {bubbles:true,cancelable:true}));
+  await settle();
+  check(calls.some((call) =>
+    call.path === "/invoices" && call.method === "POST" &&
+    call.body.type === "FEE" && call.body.student_id === "student" &&
+    call.body.amount === "125.50" && call.body.reason === "Admin fee"
+  ), "Manual fee invoice must send the student, amount and reason");
+
+  const adjust = target.querySelector('[data-action="adjust-invoice"]');
+  check(Boolean(adjust), "Unpaid invoice must support financial adjustment");
+  adjust.elements.kind.value = "CHARGE"; adjust.elements.amount.value = "25.00"; adjust.elements.reason.value = "Late charge";
+  adjust.dispatchEvent(new Event("submit", {bubbles:true,cancelable:true}));
+  await settle();
+  check(calls.some((call) => call.path === "/invoices/invoice/adjust" && call.body.kind === "CHARGE" && call.body.amount === "25.00"), "Invoice adjustment must send kind and amount");
+
+  const voidInvoice = target.querySelector('[data-action="void-invoice"]');
+  if (voidInvoice) {
+    voidInvoice.click();
+    await settle();
+  }
+  check(calls.some((call) => call.path === "/invoices/invoice/void" && call.body.expected_version === 2), "Unpaid invoice void must send current version and reason");
+
   const payment = target.querySelector('[data-action="record-payment"]');
   check(!payment.elements.amount, "Payment must not allow partial amounts");
   payment.elements.paid_at.value = "2026-12-20T12:00";
