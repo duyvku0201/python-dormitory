@@ -35,24 +35,62 @@ document.querySelector(".skip-link").addEventListener("click", (event) => {
 
 function renderHome(container) {
   const section = document.createElement("section");
-  section.className = "panel";
+  section.className = "panel home-panel";
+
+  const hero = document.createElement("div");
+  hero.className = "home-hero";
+  const copy = document.createElement("div");
+  const eyebrow = document.createElement("span");
+  eyebrow.className = "eyebrow";
+  eyebrow.textContent = auth.user ? "HỆ THỐNG ĐANG HOẠT ĐỘNG" : "PORTAL KÝ TÚC XÁ";
   const title = document.createElement("h1");
-  title.textContent = "Quản lý ký túc xá";
+  title.textContent = auth.user ? "Chào mừng trở lại" : "Quản lý ký túc xá";
   const text = document.createElement("p");
   text.textContent = auth.user
-    ? "Phiên đăng nhập đang hoạt động."
-    : "Vui lòng đăng nhập để sử dụng các chức năng.";
-  section.append(title, text);
+    ? `Bạn đang truy cập với vai trò ${auth.user.role === "STUDENT" ? "Sinh viên" : auth.user.role === "ADMIN" ? "Quản trị viên" : "Quản lý"}.`
+    : "Đăng nhập để quản lý nội trú, hồ sơ, hợp đồng, thanh toán và thông báo trong một nơi.";
+  copy.append(eyebrow, title, text);
+
+  const actions = document.createElement("div");
+  actions.className = "hero-actions";
+  if (!auth.user) {
+    const login = document.createElement("a");
+    login.className = "button";
+    login.href = "#/login";
+    login.textContent = "Đăng nhập";
+    const register = document.createElement("a");
+    register.className = "button button-secondary";
+    register.href = "#/register";
+    register.textContent = "Đăng ký sinh viên";
+    actions.append(login, register);
+  } else {
+    const primary = document.createElement("a");
+    primary.className = "button";
+    primary.href = auth.user.role === "STUDENT" ? "#/student" : "#/dashboard";
+    primary.textContent = "Mở bảng điều khiển";
+    actions.append(primary);
+  }
+  copy.append(actions);
+
+  const visual = document.createElement("div");
+  visual.className = "home-visual";
+  visual.setAttribute("aria-hidden", "true");
+  visual.innerHTML = '<div class="building-card"><span class="building-window"></span><span class="building-window"></span><span class="building-window"></span><span class="building-window"></span></div>';
+  hero.append(copy, visual);
+  section.append(hero);
   container.append(section);
 }
 
 function renderNavigation() {
   nav.replaceChildren();
-  sessionLabel.textContent = auth.user ? `Vai trò: ${auth.user.role}` : "Chưa đăng nhập";
+  sessionLabel.textContent = auth.user
+    ? auth.user.role === "STUDENT" ? "Sinh viên" : auth.user.role === "ADMIN" ? "Quản trị viên" : "Quản lý"
+    : "Khách";
   const addLink = (path, text) => {
     const link = document.createElement("a");
     link.href = `#${path}`;
     link.textContent = text;
+    if ((location.hash.slice(1) || "/") === path) link.setAttribute("aria-current", "page");
     nav.append(link);
   };
   addLink("/", "Trang chủ");
@@ -145,6 +183,7 @@ async function start() {
       "/audit": { roles: ["ADMIN"], render: (container) => renderAudit(container, context) }
     });
     router.start();
+    window.addEventListener("hashchange", renderNavigation);
   } catch (error) {
     main.replaceChildren();
     const message = document.createElement("p");

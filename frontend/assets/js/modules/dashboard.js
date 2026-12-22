@@ -19,10 +19,18 @@ export async function renderDashboard(container, context, from = "", to = "") {
     container.replaceChildren(...next.childNodes);
   }, context));
   section.append(element("p", "Khoảng ngày áp dụng cho tổng đã thu theo ngày thanh toán; các chỉ số còn lại là trạng thái hiện tại."));
-  section.append(element("p", `Sinh viên nội trú: ${summary.student_count}`),
-    element("p", `Giường đã dùng / tổng: ${summary.occupied_beds} / ${summary.total_capacity}`),
-    element("p", `Phòng còn chỗ: ${summary.available_rooms} · Phòng bảo trì: ${summary.maintenance_rooms}`),
-    element("p", `Tổng đã thu: ${summary.total_collected}`));
+  const metrics = element("div", undefined, "metric-grid");
+  for (const [label, value] of [
+    ["Sinh viên nội trú", summary.student_count],
+    ["Giường đã dùng", `${summary.occupied_beds} / ${summary.total_capacity}`],
+    ["Phòng còn chỗ", summary.available_rooms],
+    ["Tổng đã thu", summary.total_collected]
+  ]) {
+    const card = element("article", undefined, "metric-card");
+    card.append(element("span", label), element("strong", String(value)));
+    metrics.append(card);
+  }
+  section.append(metrics);
   const rate = Math.round(summary.occupancy_rate * 10000) / 100;
   section.append(element("h2", `Tỷ lệ lấp đầy: ${rate.toFixed(2)}%`));
   const occupancy = element("progress");

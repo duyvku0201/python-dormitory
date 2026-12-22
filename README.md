@@ -5,16 +5,40 @@
 ## Trạng thái hiện tại
 
 - Backend (Flask REST API + SQLAlchemy + Alembic + PostgreSQL) đã triển khai các module: `health`, `auth`, `periods`, `facilities`, `students`, `applications`, `contracts`, `billing`, `payments`, `incidents`, `announcements`, `history`, `trash` (Tasks 01–15).
-- Frontend (JavaScript/HTML/CSS/Bootstrap) có các luồng sinh viên, màn hình quản lý nghiệp vụ, dashboard và lịch sử phiên bản; xem [docs/implementation-plan.md](docs/implementation-plan.md).
+- Frontend NiceGUI có các luồng sinh viên, màn hình quản lý nghiệp vụ, dashboard, thùng rác, lịch sử phiên bản và audit; frontend JavaScript/HTML/CSS/Bootstrap cũ vẫn được giữ lại.
 
 ## Stack đã thống nhất
 
 - Backend: Python, Flask REST API, SQLAlchemy, Alembic.
-- Frontend: JavaScript, HTML, CSS, Bootstrap (ứng dụng tách riêng gọi REST API).
+- Frontend chính: NiceGUI (Python, gọi REST API); frontend JavaScript/HTML/CSS/Bootstrap cũ vẫn có trong repo.
 - Database: PostgreSQL (local hoặc Supabase PostgreSQL).
 - Data processing/visualization: Pandas, NumPy, Matplotlib.
 - Version control: Git và GitHub.
 - Không sử dụng Node.js, Prisma hoặc ORM ngoài hệ sinh thái Python.
+
+## Giao diện NiceGUI
+
+Frontend NiceGUI nằm trong `frontend/nicegui_app.py` và dùng các component Python để dựng
+layout, điều hướng, form, bảng dữ liệu và dashboard. NiceGUI gọi API Flask hiện có, không
+truy cập database trực tiếp.
+
+Sau khi cài dependency và chạy Flask trên cổng `5000`, khởi động giao diện NiceGUI:
+
+```powershell
+.\.venv\Scripts\python.exe frontend\nicegui_app.py
+```
+
+Mở `http://127.0.0.1:8080`. Có thể đổi cổng bằng biến `NICEGUI_PORT` và địa chỉ API bằng
+`DORMITORY_API_BASE`.
+
+Giao diện có menu theo vai trò, trang tổng quan và các danh sách nội trú; đồng thời hỗ trợ
+các luồng đăng ký/hồ sơ sinh viên, CRUD sinh viên và cơ sở vật chất, cấu hình
+kỳ nội trú, xét duyệt/xếp phòng, hợp đồng/chuyển phòng/trả phòng, hóa đơn/điện/thanh toán,
+sự cố, thông báo, dashboard, thùng rác, lịch sử phiên bản và audit theo quyền. Mọi dữ liệu
+vẫn đi qua Flask REST API; NiceGUI không truy cập database trực tiếp. Tài liệu kiến trúc
+MVP ban đầu mô tả frontend JavaScript/Bootstrap; giao diện NiceGUI hiện là frontend chính,
+còn client cũ vẫn được giữ lại. Phiên NiceGUI được lưu trong bộ nhớ của tiến trình, vì vậy
+cần đăng nhập lại sau khi khởi động lại NiceGUI.
 
 ## Yêu cầu môi trường
 
@@ -113,7 +137,8 @@ File đã ghi nhận migration `0002_contract_transfers`; không cần chạy l�
 ban đầu, nhưng vẫn chạy `db upgrade` khi dự án có migration mới.
 
 Dữ liệu gồm 3 tòa, mỗi tòa 5 tầng, mỗi tầng 30 phòng (450 phòng, sức chứa mặc định
-4 người). Mã phòng có dạng `<tầng><số phòng 2 chữ số>-<tòa>`; ví dụ `230-2`.
+4 người) và 31 hồ sơ sinh viên để kiểm thử danh sách nhiều trang. Mã phòng có dạng
+`<tầng><số phòng 2 chữ số>-<tòa>`; ví dụ `230-2`.
 Các tài khoản dùng chung mật khẩu **`Test1234!`**:
 
 | Vai trò | Email |
@@ -122,8 +147,9 @@ Các tài khoản dùng chung mật khẩu **`Test1234!`**:
 | Dormitory Manager | `manager@example.com` |
 | Student | `student@example.com` |
 
-Tài khoản sinh viên có sẵn hồ sơ mẫu. Chỉ dùng database và mật khẩu mẫu trong môi
-trường kiểm thử cục bộ, không dùng trong production.
+Ngoài tài khoản mẫu trên, có thêm `student01@example.com` đến
+`student30@example.com`, mỗi tài khoản có hồ sơ riêng. Chỉ dùng database và mật khẩu
+mẫu trong môi trường kiểm thử cục bộ, không dùng trong production.
 
 ### Bước 5: Chạy database migrations
 
