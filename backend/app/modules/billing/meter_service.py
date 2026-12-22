@@ -134,6 +134,12 @@ class MeterService:
         *,
         actor: dict[str, Any] | None,
         room_id: Any,
-    ) -> list[MeterReading]:
+        page: int | None = None,
+        page_size: int = 20,
+    ) -> list[MeterReading] | tuple[list[MeterReading], int]:
         require_roles(actor, (ROLE_ADMIN, ROLE_MANAGER))
-        return self.repository.list_meter_readings_for_room(room_id)
+        if page is None:
+            return self.repository.list_meter_readings_for_room(room_id)
+        if page < 1 or not 1 <= page_size <= 100:
+            raise ValueError("page must be positive and page_size must be between 1 and 100")
+        return self.repository.list_meter_readings_for_room(room_id, page=page, page_size=page_size)

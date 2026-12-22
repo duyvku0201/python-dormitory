@@ -1,4 +1,4 @@
-"""Create the initial dormitory management schema.
+"""Tạo lược đồ quản lý ký túc xá ban đầu.
 
 Revision ID: 0001_initial_schema
 Revises:

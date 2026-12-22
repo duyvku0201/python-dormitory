@@ -29,10 +29,31 @@ def _require_actor() -> dict:
     return actor
 
 
+def _pagination() -> tuple[int, int]:
+    try:
+        page = int(request.args.get("page", 1))
+        page_size = int(request.args.get("page_size", 20))
+    except ValueError as error:
+        raise ValueError("page and page_size must be integers") from error
+    if page < 1 or not 1 <= page_size <= 100:
+        raise ValueError("page must be positive and page_size must be between 1 and 100")
+    return page, page_size
+
+
 @incidents_blueprint.get("/api/v1/incidents")
 def list_incidents():
+    actor = _require_actor()
+    if "page" in request.args or "page_size" in request.args:
+        page, page_size = _pagination()
+        items, total = IncidentService().list_incidents_page(
+            actor=actor, status=request.args.get("status"), page=page, page_size=page_size
+        )
+        return jsonify({
+            "items": [serialize_incident(i) for i in items],
+            "total": total, "page": page, "page_size": page_size,
+        })
     items = IncidentService().list_incidents(
-        actor=get_current_actor(),
+        actor=actor,
         status=request.args.get("status"),
     )
     return jsonify({"items": [serialize_incident(i) for i in items]})

@@ -99,13 +99,27 @@ def release_restrictions(invoice_id: str):
 
 @payments_blueprint.get("/api/v1/restrictions")
 def list_restrictions():
-    items = RestrictionService().list_restrictions(
+    paginated = "page" in request.args or "page_size" in request.args
+    try:
+        page = int(request.args.get("page", 1)) if paginated else None
+        page_size = int(request.args.get("page_size", 20))
+    except ValueError as error:
+        raise ValueError("page and page_size must be integers") from error
+    result = RestrictionService().list_restrictions(
         actor=get_current_actor(),
         status=request.args.get("status"),
         student_id=request.args.get("student_id"),
         invoice_id=request.args.get("invoice_id"),
+        page=page,
+        page_size=page_size,
     )
-    return jsonify({"items": [serialize_restriction(r) for r in items]})
+    if paginated:
+        items, total = result
+        return jsonify({
+            "items": [serialize_restriction(r) for r in items],
+            "total": total, "page": page, "page_size": page_size,
+        })
+    return jsonify({"items": [serialize_restriction(r) for r in result]})
 
 
 @payments_blueprint.post("/api/v1/contracts/<contract_id>/financial-adjustments")

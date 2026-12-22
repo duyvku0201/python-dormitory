@@ -1,5 +1,6 @@
 import { allPages, element, startPage } from "./student-ui.js";
 import { actionButton, makeForm, optional, reasonFor } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
 const genders = [["", "Không chỉ định"], ["MALE", "Nam"], ["FEMALE", "Nữ"]];
 const statuses = [["ACTIVE", "Hoạt động"], ["INACTIVE", "Ngừng hoạt động"]];
@@ -62,15 +63,33 @@ export async function renderFacilities(container, context, search = "", capacity
   const matchingZones = zones.filter(matchesSearch);
   const matchingFloors = floors.filter(matchesSearch);
 
-  section.append(element("h2", "Khu"));
+  section.append(element("h2", "Thêm cơ sở vật chất"));
   section.append(details("Thêm khu", makeForm(zoneFields(), "Tạo khu", async (values) => {
     await context.api.request("/zones", { method: "POST", body: convert(values, false) });
     await refresh();
   }, context, "create-zone")));
+  if (!zoneOptions.length) section.append(element("p", "Cần có khu để thêm tầng."));
+  else section.append(details("Thêm tầng", makeForm([
+    { name: "zone_id", label: "Khu", choices: zoneOptions }, ...zoneFields()
+  ], "Tạo tầng", async (values) => {
+    const { zone_id, ...data } = values;
+    await context.api.request(`/zones/${encodeURIComponent(zone_id)}/floors`, { method: "POST", body: convert(data, false) });
+    await refresh();
+  }, context, "create-floor")));
+  if (!floorOptions.length) section.append(element("p", "Cần có tầng để thêm phòng."));
+  else section.append(details("Thêm phòng", makeForm([
+    { name: "floor_id", label: "Tầng", choices: floorOptions }, ...roomFields()
+  ], "Tạo phòng", async (values) => {
+    const { floor_id, ...data } = values;
+    await context.api.request(`/floors/${encodeURIComponent(floor_id)}/rooms`, { method: "POST", body: convert(data, true) });
+    await refresh();
+  }, context, "create-room")));
+
+  section.append(element("h2", "Khu"));
   if (!matchingZones.length) section.append(element("p", "Không có khu phù hợp."));
   for (const zone of matchingZones) {
     const card = element("article", undefined, "record");
-    card.append(element("h3", `${zone.code} – ${zone.name}`), element("p", `Trạng thái: ${zone.status}`));
+    card.append(element("h3", `${zone.code} – ${zone.name}`), element("p", `Trạng thái: ${enumLabel(zone.status)}`));
     card.append(details("Chỉnh sửa", makeForm([
       ...zoneFields(zone), { name: "reason", label: "Lý do thay đổi", type: "textarea" }
     ], "Lưu", async (values) => {
@@ -91,18 +110,10 @@ export async function renderFacilities(container, context, search = "", capacity
   }
 
   section.append(element("h2", "Tầng"));
-  if (!zoneOptions.length) section.append(element("p", "Cần có khu để thêm tầng."));
-  else section.append(details("Thêm tầng", makeForm([
-    { name: "zone_id", label: "Khu", choices: zoneOptions }, ...zoneFields()
-  ], "Tạo tầng", async (values) => {
-    const { zone_id, ...data } = values;
-    await context.api.request(`/zones/${encodeURIComponent(zone_id)}/floors`, { method: "POST", body: convert(data, false) });
-    await refresh();
-  }, context, "create-floor")));
   if (!matchingFloors.length) section.append(element("p", "Không có tầng phù hợp."));
   for (const floor of matchingFloors) {
     const card = element("article", undefined, "record");
-    card.append(element("h3", `${floor.code} – ${floor.name}`), element("p", `Khu: ${zoneNames.get(floor.zone_id)} · ${floor.status}`));
+    card.append(element("h3", `${floor.code} – ${floor.name}`), element("p", `Khu: ${zoneNames.get(floor.zone_id)} · ${enumLabel(floor.status)}`));
     card.append(details("Chỉnh sửa", makeForm([
       ...zoneFields(floor), { name: "reason", label: "Lý do thay đổi", type: "textarea" }
     ], "Lưu", async (values) => {
@@ -123,18 +134,10 @@ export async function renderFacilities(container, context, search = "", capacity
   }
 
   section.append(element("h2", "Phòng"));
-  if (!floorOptions.length) section.append(element("p", "Cần có tầng để thêm phòng."));
-  else section.append(details("Thêm phòng", makeForm([
-    { name: "floor_id", label: "Tầng", choices: floorOptions }, ...roomFields()
-  ], "Tạo phòng", async (values) => {
-    const { floor_id, ...data } = values;
-    await context.api.request(`/floors/${encodeURIComponent(floor_id)}/rooms`, { method: "POST", body: convert(data, true) });
-    await refresh();
-  }, context, "create-room")));
   if (!rooms.length) section.append(element("p", "Không có phòng phù hợp."));
   for (const room of rooms) {
     const card = element("article", undefined, "record");
-    card.append(element("h3", `Phòng ${room.code}`), element("p", `${floorNames.get(room.floor_id)} · ${room.occupancy}/${room.capacity} · ${room.availability_status}`));
+    card.append(element("h3", `Phòng ${room.code}`), element("p", `${floorNames.get(room.floor_id)} · ${room.occupancy}/${room.capacity} · ${enumLabel(room.availability_status)}`));
     card.append(details("Chỉnh sửa", makeForm([
       ...roomFields(room), { name: "reason", label: "Lý do thay đổi", type: "textarea" }
     ], "Lưu", async (values) => {

@@ -1,8 +1,9 @@
 import { element, startPage } from "./student-ui.js";
 import { makeForm } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
 export async function renderDashboard(container, context, from = "", to = "") {
-  const { section, loading } = startPage(container, "Dashboard quản lý");
+  const { section, loading } = startPage(container, "Tổng quan quản lý");
   const query = new URLSearchParams();
   if (from) query.set("from", from);
   if (to) query.set("to", to);
@@ -41,11 +42,11 @@ export async function renderDashboard(container, context, from = "", to = "") {
   const counts = Object.values(summary.payment_status).map((bucket) => bucket.count);
   const maxCount = Math.max(1, ...counts);
   for (const [status, bucket] of Object.entries(summary.payment_status)) {
-    section.append(element("p", `${status}: ${bucket.count} hóa đơn · ${bucket.amount}`));
+    section.append(element("p", `${enumLabel(status)}: ${bucket.count} hóa đơn · ${bucket.amount}`));
     const bar = element("progress");
     bar.max = maxCount;
     bar.value = bucket.count;
-    bar.setAttribute("aria-label", `${status}: ${bucket.count} hóa đơn`);
+    bar.setAttribute("aria-label", `${enumLabel(status)}: ${bucket.count} hóa đơn`);
     section.append(bar);
   }
 }

@@ -11,6 +11,8 @@ from app.extensions import db
 from app.models.application import Application
 from app.models.contract import Contract, RoomStay
 from app.models.invoice import Invoice
+from app.models.period import StayPeriod
+from app.models.student import Student
 from app.modules.applications.allocation import RoomAllocator
 from app.modules.applications.repository import ApplicationRepository
 from app.modules.applications.schemas import parse_due_at, validate_application_payload
@@ -192,6 +194,34 @@ class ApplicationService:
         self._owned_application(verified, application)
         return application
 
+    def period_names(self, applications: list[Application]) -> dict[Any, str]:
+        period_ids = {application.stay_period_id for application in applications}
+        if not period_ids:
+            return {}
+        return dict(
+            self.session.query(StayPeriod.id, StayPeriod.name)
+            .filter(StayPeriod.id.in_(period_ids))
+            .all()
+        )
+
+    def student_summaries(self, applications: list[Application]) -> dict[Any, dict]:
+        student_ids = {application.student_id for application in applications}
+        if not student_ids:
+            return {}
+        rows = (
+            self.session.query(Student.id, Student.student_code, Student.full_name, Student.gender)
+            .filter(Student.id.in_(student_ids))
+            .all()
+        )
+        return {
+            row.id: {
+                "student_code": row.student_code,
+                "full_name": row.full_name,
+                "gender": row.gender,
+            }
+            for row in rows
+        }
+
     def review_application(
         self,
         *,
@@ -278,7 +308,9 @@ class ApplicationService:
         *,
         actor: dict[str, Any] | None,
         application_id: Any,
-    ) -> list[Any]:
+        page: int | None = None,
+        page_size: int = 20,
+    ) -> list[Any] | tuple[list[Any], int]:
         require_roles(actor, _MANAGER_ROLES)
         application = self.repo.get_application(application_id)
         if application is None:
@@ -286,6 +318,15 @@ class ApplicationService:
         if application.status not in {"PENDING", "UNDER_REVIEW"}:
             raise ConflictError("Room allocation is available only before approval")
         student = self._student_for_application(application)
+        if page is not None:
+            if page < 1 or not 1 <= page_size <= 100:
+                raise ValueError("page must be positive and page_size must be between 1 and 100")
+            return self.allocator.candidate_page(
+                student_gender=student.gender,
+                desired_capacity=application.desired_capacity,
+                page=page,
+                page_size=page_size,
+            )
         return self.allocator.candidates(
             student_gender=student.gender,
             desired_capacity=application.desired_capacity,

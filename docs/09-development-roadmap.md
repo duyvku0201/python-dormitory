@@ -1,47 +1,47 @@
-# 09. Development Roadmap
+# 09. Lộ trình phát triển
 
-## Phase 1 — Analysis & System Design
+## Giai đoạn 1 — Phân tích và thiết kế hệ thống
 
-Approve requirements/design, ERD, state machines, API contract, versioning/soft-delete/audit policies, acceptance criteria. Resolve design calls in the full design draft.
+Phê duyệt yêu cầu/thiết kế, ERD, máy trạng thái, hợp đồng API, chính sách phiên bản/xóa mềm/kiểm toán và tiêu chí nghiệm thu. Giải quyết các quyết định thiết kế trong bản dự thảo đầy đủ.
 
-**Exit:** user approves all design; both teammates understand module boundaries.
+**Điều kiện hoàn thành:** người dùng phê duyệt toàn bộ thiết kế; cả hai thành viên hiểu ranh giới module.
 
-## Phase 2 — Project Initialization
+## Giai đoạn 2 — Khởi tạo dự án
 
-Create GitHub repository, Python Flask app structure, config/secrets handling, SQLAlchemy models, Alembic migration baseline, Supabase development project, synthetic seed data, frontend shell and API client.
+Tạo kho GitHub, cấu trúc ứng dụng Python Flask, xử lý cấu hình/bí mật, model SQLAlchemy, migration Alembic ban đầu, dự án phát triển Supabase, dữ liệu seed tổng hợp, khung frontend và API client.
 
-**Exit:** clean local startup instructions and first migration reviewed.
+**Điều kiện hoàn thành:** có hướng dẫn khởi động cục bộ rõ ràng và migration đầu tiên đã được rà soát.
 
-## Phase 3 — Backend Development
+## Giai đoạn 3 — Phát triển backend
 
-Auth/RBAC; student/facility CRUD; application/approval/room reservations; contract/transfers/checkout; billing/meter/payment/restriction; versioning/audit/soft delete/restore; incidents, notices and dashboard endpoints.
+Xác thực/RBAC; CRUD sinh viên/cơ sở vật chất; đơn/duyệt/đặt phòng; hợp đồng/chuyển phòng/trả phòng; hóa đơn/chỉ số điện/thanh toán/hạn chế; phiên bản/kiểm toán/xóa mềm/khôi phục; endpoint phản ánh, thông báo và bảng tổng quan.
 
-**Exit:** endpoint tests cover business state transitions and transactional invariants.
+**Điều kiện hoàn thành:** kiểm thử endpoint bao phủ chuyển trạng thái nghiệp vụ và các bất biến giao dịch.
 
-## Phase 4 — Frontend Development
+## Giai đoạn 4 — Phát triển frontend
 
-Separate JavaScript/Bootstrap interface: login/profile, student/facility management, application review/room assignment, contract/transfer, invoices/payment, incidents, announcements, dashboard, trash/history.
+Giao diện JavaScript/Bootstrap riêng: đăng nhập/hồ sơ, quản lý sinh viên/cơ sở vật chất, xét duyệt đơn/phân phòng, hợp đồng/chuyển phòng, hóa đơn/thanh toán, phản ánh, thông báo, bảng tổng quan, thùng rác/lịch sử.
 
-**Exit:** role-aware UI works against the API; server remains final authority for permissions.
+**Điều kiện hoàn thành:** UI theo vai trò hoạt động với API; server vẫn là nơi quyết định quyền cuối cùng.
 
-## Phase 5 — Data Processing & Visualization
+## Giai đoạn 5 — Xử lý và trực quan hóa dữ liệu
 
-Define dashboard aggregates; use Pandas/NumPy for grouped summaries where useful; Matplotlib charts for fill-rate, revenue/payment status. Verify formulas using synthetic data.
+Định nghĩa các số liệu tổng hợp trên bảng tổng quan; dùng Pandas/NumPy để tổng hợp theo nhóm khi hữu ích; biểu đồ Matplotlib cho tỷ lệ lấp đầy, doanh thu/trạng thái thanh toán. Xác minh công thức bằng dữ liệu tổng hợp.
 
-**Exit:** all headline metrics match known fixtures.
+**Điều kiện hoàn thành:** mọi chỉ số chính khớp với dữ liệu kiểm thử đã biết.
 
-## Phase 6 — Testing & Quality Assurance
+## Giai đoạn 6 — Kiểm thử và bảo đảm chất lượng
 
-Unit/service/API/DB tests; constraint, transaction rollback, optimistic conflict, soft-delete/restore, role/ownership, billing, incident and reservation tests; UAT checklist.
+Kiểm thử đơn vị/service/API/DB; kiểm thử ràng buộc, hoàn tác giao dịch, xung đột lạc quan, xóa mềm/khôi phục, vai trò/quyền sở hữu, hóa đơn, phản ánh và đặt chỗ; danh sách kiểm tra UAT.
 
-**Exit:** acceptance criteria in requirements pass; no known critical defect.
+**Điều kiện hoàn thành:** đạt tiêu chí nghiệm thu trong yêu cầu; không còn lỗi nghiêm trọng đã biết.
 
-## Phase 7 — Deployment & Documentation
+## Giai đoạn 7 — Triển khai và tài liệu
 
-Configure HTTPS, CORS, secrets, Supabase connection, Alembic deploy procedure, seed/demo flow, backup/restore guide, user manual and presentation/report material.
+Cấu hình HTTPS, CORS, bí mật, kết nối Supabase, quy trình triển khai Alembic, luồng seed/demo, hướng dẫn sao lưu/khôi phục, tài liệu người dùng và tài liệu thuyết trình/báo cáo.
 
-**Exit:** successful demo deployment and restore rehearsal; docs handed in.
+**Điều kiện hoàn thành:** triển khai demo và diễn tập khôi phục thành công; bàn giao tài liệu.
 
-## Scope control
+## Kiểm soát phạm vi
 
-Do not begin an advanced feature until MVP acceptance criteria pass. Advanced items include payment gateway, visual version diff, floor map, auto room recommendation, email, exports, advanced analytics, detailed action-level permissions, PITR automation.
+Không bắt đầu chức năng nâng cao cho đến khi đạt tiêu chí nghiệm thu MVP. Các mục nâng cao gồm cổng thanh toán, so sánh phiên bản trực quan, sơ đồ tầng, tự động đề xuất phòng, email, xuất dữ liệu, phân tích nâng cao, phân quyền chi tiết theo hành động và tự động hóa PITR.

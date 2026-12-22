@@ -1,3 +1,5 @@
+import { errorLabel } from "../localization.js";
+
 function field(form, name, label, type = "text", options = {}) {
   const wrapper = document.createElement("div");
   wrapper.className = "form-field";
@@ -66,7 +68,7 @@ export async function renderLogin(container, context) {
       context.afterSession();
       context.navigate("/");
     } catch (failure) {
-      error.textContent = failure.message;
+      error.textContent = errorLabel(failure);
     } finally {
       button.disabled = false;
     }
@@ -109,7 +111,7 @@ export async function renderRegister(container, context) {
       context.afterSession();
       context.navigate("/");
     } catch (failure) {
-      error.textContent = failure.message;
+      error.textContent = errorLabel(failure);
     } finally {
       button.disabled = false;
     }

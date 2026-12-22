@@ -1,5 +1,6 @@
 import { allPages, element, startPage } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
 function isoDateTime(value) {
   const date = new Date(value);
@@ -24,7 +25,7 @@ export async function renderBilling(container, context) {
     section.append(makeForm([
       { name: "type", label: "Loại hóa đơn", choices: [["ROOM_RENT", "Tiền phòng"], ["WATER", "Nước"], ["FEE", "Phí"], ["ELECTRICITY", "Điện"]] },
       { name: "student_id", label: "Sinh viên", choices: [["", "Chọn sinh viên"], ...students.map((student) => [student.id, `${student.student_code} – ${student.full_name}`])] },
-      { name: "contract_id", label: "Hợp đồng", choices: [["", "Không gắn hợp đồng"], ...contracts.map((contract) => [contract.id, `${contract.id} · ${contract.status}`])], required: false },
+      { name: "contract_id", label: "Hợp đồng", choices: [["", "Không gắn hợp đồng"], ...contracts.map((contract) => [contract.id, `${contract.id} · ${enumLabel(contract.status)}`])], required: false },
       { name: "period_start", label: "Từ ngày", type: "date" },
       { name: "period_end", label: "Đến ngày", type: "date" },
       { name: "amount", label: "Số tiền", type: "number", step: "0.01" },
@@ -33,7 +34,7 @@ export async function renderBilling(container, context) {
     ], "Tạo hóa đơn", async (values) => {
       if (!values.reason.trim()) throw new Error("Vui lòng nhập lý do.");
       if (values.period_end < values.period_start) throw new Error("Ngày kết thúc phải sau ngày bắt đầu.");
-      if (!context.confirm(`Tạo hóa đơn ${values.type} với số tiền ${values.amount}?`)) return;
+      if (!context.confirm(`Tạo hóa đơn ${enumLabel(values.type)} với số tiền ${values.amount}?`)) return;
       const body = {
         type: values.type,
         student_id: values.student_id || null,
@@ -70,7 +71,7 @@ export async function renderBilling(container, context) {
   for (const invoice of invoices) {
     const card = element("article", undefined, "record");
     card.append(element("h3", `Hóa đơn ${invoice.id}`),
-      element("p", `${invoice.type} · ${invoice.status} · Số tiền: ${invoice.amount} · Hạn: ${invoice.due_at || "—"}`));
+      element("p", `${enumLabel(invoice.type)} · ${enumLabel(invoice.status)} · Số tiền: ${invoice.amount} · Hạn: ${invoice.due_at || "—"}`));
     if (invoice.paid_at) card.append(element("p", `Đã thanh toán: ${invoice.paid_at}`));
     if (context.auth.user.role === "MANAGER" && ["UNPAID", "OVERDUE"].includes(invoice.status)) {
       card.append(makeForm([{ name: "paid_at", label: "Ngày giờ thanh toán đủ", type: "datetime-local" }],

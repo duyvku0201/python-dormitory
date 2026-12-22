@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 import uuid
 
+from sqlalchemy import Integer, case, literal, union_all
+
 from app.extensions import db
 from app.models.facility import Floor, Room, Zone
 from app.models.student import Student
@@ -45,12 +47,75 @@ class TrashService:
         *,
         actor: dict[str, Any] | None,
         entity_type: str | None = None,
-    ) -> list[dict[str, Any]]:
+        page: int | None = None,
+        page_size: int | None = None,
+    ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], int]:
         require_roles(actor, (ROLE_ADMIN, ROLE_MANAGER))
         types = [entity_type.upper()] if entity_type else list(_TRASH_MODELS.keys())
         for t in types:
             if t not in _TRASH_MODELS:
                 raise ValueError(f"Unsupported trash entity type: {t}")
+
+        if page is not None or page_size is not None:
+            page = page if page is not None else 1
+            page_size = page_size if page_size is not None else 50
+            selects = []
+            for t in types:
+                model = _TRASH_MODELS[t]
+                if t == "STUDENT":
+                    label = model.student_code + literal(" - ") + model.full_name
+                elif t in ("ZONE", "FLOOR"):
+                    label = model.code + literal(" - ") + model.name
+                else:
+                    label = model.code
+                version_id = getattr(model, "version_id", literal(None, type_=Integer()))
+                selects.append(
+                    self.session.query(
+                        literal(t).label("entity_type"),
+                        model.id.label("id"),
+                        label.label("label"),
+                        model.deleted_at.label("deleted_at"),
+                        model.deleted_by.label("deleted_by"),
+                        version_id.label("version_id"),
+                    )
+                    .filter(model.is_deleted.is_(True))
+                    .statement
+                )
+
+            rows = union_all(*selects).subquery()
+            total = self.session.query(rows.c.id).count()
+            type_order = case(
+                *((rows.c.entity_type == t, index) for index, t in enumerate(_TRASH_MODELS)),
+                else_=len(_TRASH_MODELS),
+            )
+            paged_rows = (
+                self.session.query(
+                    rows.c.entity_type,
+                    rows.c.id,
+                    rows.c.label,
+                    rows.c.deleted_at,
+                    rows.c.deleted_by,
+                    rows.c.version_id,
+                )
+                .order_by(type_order, rows.c.deleted_at.desc(), rows.c.id.asc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+                .all()
+            )
+            return (
+                [
+                    {
+                        "entity_type": row.entity_type,
+                        "id": str(row.id),
+                        "label": row.label,
+                        "deleted_at": row.deleted_at.isoformat() if row.deleted_at else None,
+                        "deleted_by": str(row.deleted_by) if row.deleted_by else None,
+                        "version_id": row.version_id,
+                    }
+                    for row in paged_rows
+                ],
+                total,
+            )
 
         items: list[dict[str, Any]] = []
         for t in types:
@@ -58,7 +123,7 @@ class TrashService:
             rows = (
                 self.session.query(model)
                 .filter(model.is_deleted.is_(True))
-                .order_by(model.deleted_at.desc())
+                .order_by(model.deleted_at.desc(), model.id.asc())
                 .all()
             )
             for row in rows:

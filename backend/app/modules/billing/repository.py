@@ -76,7 +76,7 @@ class BillingRepository:
 
         total = query.count()
         items = (
-            query.order_by(Invoice.due_at.desc(), Invoice.created_at.desc())
+            query.order_by(Invoice.due_at.desc(), Invoice.created_at.desc(), Invoice.id)
             .offset(max(page - 1, 0) * page_size)
             .limit(page_size)
             .all()
@@ -123,10 +123,15 @@ class BillingRepository:
             .one_or_none()
         )
 
-    def list_meter_readings_for_room(self, room_id: Any) -> list[MeterReading]:
-        return (
+    def list_meter_readings_for_room(
+        self, room_id: Any, *, page: int | None = None, page_size: int = 20
+    ) -> list[MeterReading] | tuple[list[MeterReading], int]:
+        query = (
             self.session.query(MeterReading)
             .filter(MeterReading.room_id == _to_uuid(room_id, "room_id"))
-            .order_by(MeterReading.billing_month.desc())
-            .all()
+            .order_by(MeterReading.billing_month.desc(), MeterReading.id)
         )
+        if page is None:
+            return query.all()
+        total = query.count()
+        return query.offset((page - 1) * page_size).limit(page_size).all(), total

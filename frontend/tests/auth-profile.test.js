@@ -18,7 +18,7 @@ try {
     auth: { user: null, setSession(data) { this.user = data.user; }, clear() { this.user = null; } },
     api: { async request(path, options = {}) {
       requests.push({ path, ...options });
-      if (fail) throw new Error("Duplicate registration");
+      if (fail) throw new Error("Invalid email or password");
       if (path === "/students/me" && !options.method) return { student };
       if (path === "/students/me") return { student: { ...student, ...options.body, version_id: 4 } };
       if (path === "/auth/logout") return { ok: true };
@@ -49,7 +49,7 @@ try {
   fail = true;
   target.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   await settle();
-  check(target.querySelector('[role="alert"]').textContent.includes("Duplicate"),
+  check(target.querySelector('[role="alert"]').textContent.includes("Email hoặc mật khẩu không đúng"),
     "Login errors must be visible and accessible");
   fail = false;
 

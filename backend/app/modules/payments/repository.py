@@ -104,7 +104,9 @@ class PaymentsRepository:
         student_id: Any | None = None,
         status: str | None = None,
         invoice_id: Any | None = None,
-    ) -> list[RegistrationRestriction]:
+        page: int | None = None,
+        page_size: int = 20,
+    ) -> list[RegistrationRestriction] | tuple[list[RegistrationRestriction], int]:
         query = self.session.query(RegistrationRestriction)
         if student_id is not None:
             query = query.filter(RegistrationRestriction.student_id == _to_uuid(student_id, "student_id"))
@@ -114,7 +116,11 @@ class PaymentsRepository:
             query = query.filter(
                 RegistrationRestriction.source_invoice_id == _to_uuid(invoice_id, "invoice_id")
             )
-        return query.order_by(RegistrationRestriction.created_at.desc()).all()
+        query = query.order_by(RegistrationRestriction.created_at.desc(), RegistrationRestriction.id)
+        if page is None:
+            return query.all()
+        total = query.count()
+        return query.offset((page - 1) * page_size).limit(page_size).all(), total
 
     def get_student_by_user_id(self, user_id: Any) -> Student | None:
         return (

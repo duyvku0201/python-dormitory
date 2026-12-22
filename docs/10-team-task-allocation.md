@@ -1,45 +1,45 @@
-# 10. Team Task Allocation
+# 10. Phân công công việc nhóm
 
-## Roles
+## Vai trò
 
-### Member A — Backend / Database Lead
+### Thành viên A — Phụ trách Backend / Database
 
-- Flask REST modules, SQLAlchemy entities, Alembic revisions, Supabase integration.
-- RBAC/ownership checks, registration/contracts/room allocation and transfer services.
-- Billing, electricity meter, payment events, registration restrictions.
-- Version snapshots, transaction boundaries, optimistic locking, audit and soft-delete services.
-- Backend/API/DB tests and deployment/backup notes.
+- Các module Flask REST, thực thể SQLAlchemy, revision Alembic, tích hợp Supabase.
+- Kiểm tra RBAC/quyền sở hữu, các service đăng ký/hợp đồng/phân phòng và chuyển phòng.
+- Lập hóa đơn, chỉ số điện, sự kiện thanh toán, hạn chế đăng ký.
+- Bản chụp phiên bản, ranh giới giao dịch, khóa lạc quan, các service kiểm toán và xóa mềm.
+- Kiểm thử Backend/API/DB và ghi chú triển khai/sao lưu.
 
-### Member B — Frontend / QA Lead
+### Thành viên B — Phụ trách Frontend / QA
 
-- Separate JavaScript/HTML/CSS/Bootstrap frontend and API client.
-- Auth/profile screens, tables/search/filter, forms and validation.
-- Manager workflows: review/assign, contract/transfer, billing, incident/announcement, dashboard, trash/history.
-- Acceptance test scenarios, manual QA/UAT, user guide, demo and screenshots.
+- Frontend JavaScript/HTML/CSS/Bootstrap riêng và API client.
+- Màn hình xác thực/hồ sơ, bảng/tìm kiếm/lọc, biểu mẫu và kiểm tra dữ liệu.
+- Quy trình của người quản lý: xét duyệt/phân phòng, hợp đồng/chuyển phòng, hóa đơn, phản ánh/thông báo, bảng tổng quan, thùng rác/lịch sử.
+- Kịch bản kiểm thử nghiệm thu, QA/UAT thủ công, hướng dẫn sử dụng, demo và ảnh chụp màn hình.
 
-## Shared responsibilities
+## Trách nhiệm chung
 
-- Both review PRs and migrations; both participate in API contract and design review.
-- Member B reviews backend permission/response behavior; Member A reviews UI state and edge cases.
-- Pair on high-risk transaction flows (approval, transfer, payment restriction, restore).
-- Each member should be able to run the full project and explain core data protection.
+- Cả hai rà soát PR và migration; cùng tham gia rà soát hợp đồng API và thiết kế.
+- Thành viên B rà soát hành vi phân quyền/phản hồi backend; thành viên A rà soát trạng thái UI và các trường hợp biên.
+- Phối hợp xử lý các luồng giao dịch rủi ro cao (duyệt, chuyển phòng, hạn chế thanh toán, khôi phục).
+- Mỗi thành viên cần có khả năng chạy toàn bộ dự án và giải thích cách bảo vệ dữ liệu cốt lõi.
 
-## Phase allocation
+## Phân công theo giai đoạn
 
-| Phase | Member A | Member B |
+| Giai đoạn | Thành viên A | Thành viên B |
 |---|---|---|
-| Analysis/design | ERD, transaction/version/audit review | Use cases, acceptance, frontend flows |
-| Initialization | Flask, config, SQLAlchemy/Alembic, dev DB | Bootstrap shell, API client, Git conventions |
-| Backend | Auth, facility, enrollment, billing, history modules | API contract review, fixtures, integration support |
-| Frontend | API stabilization and error semantics | Screens, forms, tables, charts, role-aware navigation |
-| Data visualization | Aggregation/calculation endpoints | Charts and dashboard validation |
-| QA | DB/service/concurrency tests | API/UI acceptance, regression and UAT |
-| Deployment/docs | Backend deployment, migration, backup/recovery | User documentation, demo and report |
+| Phân tích/thiết kế | Rà soát ERD, giao dịch/phiên bản/kiểm toán | Use case, nghiệm thu, luồng frontend |
+| Khởi tạo | Flask, cấu hình, SQLAlchemy/Alembic, DB phát triển | Khung Bootstrap, API client, quy ước Git |
+| Backend | Module xác thực, cơ sở vật chất, đăng ký, hóa đơn, lịch sử | Rà soát hợp đồng API, dữ liệu kiểm thử, hỗ trợ tích hợp |
+| Frontend | Ổn định API và ngữ nghĩa lỗi | Màn hình, biểu mẫu, bảng, biểu đồ, điều hướng theo vai trò |
+| Trực quan hóa dữ liệu | Endpoint tổng hợp/tính toán | Kiểm tra biểu đồ và bảng tổng quan |
+| QA | Kiểm thử DB/service/đồng thời | Nghiệm thu API/UI, kiểm thử hồi quy và UAT |
+| Triển khai/tài liệu | Triển khai backend, migration, sao lưu/khôi phục | Tài liệu người dùng, demo và báo cáo |
 
-## Git collaboration
+## Phối hợp qua Git
 
-- `main` only contains integrated, reviewed work.
-- Use short branches: `feat/<module>-<task>`, `fix/<issue>`, `docs/<topic>`.
-- One coherent PR per change; require teammate review. Migrations include schema impact and rollback notes.
-- Keep PRs small and merge frequently. Never commit `.env`, credentials, CCCD or production database dumps.
-- Use synthetic data in screenshots/demo. Tag milestone releases after acceptance checks.
+- `main` chỉ chứa công việc đã tích hợp và rà soát.
+- Dùng nhánh ngắn: `feat/<module>-<task>`, `fix/<issue>`, `docs/<topic>`.
+- Mỗi thay đổi gắn kết có một PR; yêu cầu đồng đội rà soát. Migration cần nêu ảnh hưởng đến schema và ghi chú hoàn tác.
+- Giữ PR nhỏ và merge thường xuyên. Không bao giờ commit `.env`, thông tin xác thực, CCCD hoặc bản dump cơ sở dữ liệu sản xuất.
+- Dùng dữ liệu tổng hợp trong ảnh chụp/demo. Đánh tag các bản phát hành theo mốc sau khi kiểm tra nghiệm thu.

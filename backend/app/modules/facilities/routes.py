@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
 
+from app.extensions import db
+from app.models.facility import Zone
 from app.modules.facilities.schemas import serialize_floor, serialize_room, serialize_zone
 from app.modules.facilities.service import FacilityService
 from app.security.sessions import get_current_actor
@@ -39,6 +41,22 @@ def _with_pagination(items, total: int, page: int, page_size: int):
         "page": page,
         "page_size": page_size,
     }
+
+
+def _floor_details(items):
+    zone_ids = {item.zone_id for item in items}
+    zones = {
+        zone.id: zone
+        for zone in db.session.query(Zone).filter(Zone.id.in_(zone_ids)).all()
+    } if zone_ids else {}
+    return [
+        {
+            **serialize_floor(item),
+            "zone_code": zones[item.zone_id].code,
+            "zone_name": zones[item.zone_id].name,
+        }
+        for item in items
+    ]
 
 
 def _reason(payload: dict) -> str | None:
@@ -121,7 +139,7 @@ def list_zone_floors(zone_id: str):
         page=page,
         page_size=page_size,
     )
-    return jsonify(_with_pagination([serialize_floor(item) for item in items], total, page, page_size))
+    return jsonify(_with_pagination(_floor_details(items), total, page, page_size))
 
 
 @facilities_blueprint.post("/zones/<zone_id>/floors")
@@ -145,7 +163,7 @@ def list_floors():
         page=page,
         page_size=page_size,
     )
-    return jsonify(_with_pagination([serialize_floor(item) for item in items], total, page, page_size))
+    return jsonify(_with_pagination(_floor_details(items), total, page, page_size))
 
 
 @facilities_blueprint.get("/floors/<floor_id>")

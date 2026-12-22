@@ -61,15 +61,25 @@ def _pagination() -> tuple[int, int]:
 @applications_blueprint.get("")
 def list_applications():
     page, page_size = _pagination()
-    items, total = ApplicationService().list_applications(
+    service = ApplicationService()
+    items, total = service.list_applications(
         actor=get_current_actor(),
         status=request.args.get("status"),
         page=page,
         page_size=page_size,
     )
+    period_names = service.period_names(items)
+    students = service.student_summaries(items)
     return jsonify(
         {
-            "items": [serialize_application(item) for item in items],
+            "items": [
+                {
+                    **serialize_application(item),
+                    "stay_period_name": period_names.get(item.stay_period_id),
+                    "student": students.get(item.student_id),
+                }
+                for item in items
+            ],
             "total": total,
             "page": page,
             "page_size": page_size,
@@ -143,7 +153,14 @@ def cancel_application(application_id: str):
 def application_room_options(application_id: str):
     actor = get_current_actor()
     service = ApplicationService()
-    rooms = service.room_options(actor=actor, application_id=application_id)
+    paged = "page" in request.args or "page_size" in request.args
+    if paged:
+        page, page_size = _pagination()
+        rooms, total = service.room_options(
+            actor=actor, application_id=application_id, page=page, page_size=page_size
+        )
+    else:
+        rooms = service.room_options(actor=actor, application_id=application_id)
     facility_service = FacilityService(
         repo=service.facility_repo,
         session=service.session,
@@ -163,7 +180,10 @@ def application_room_options(application_id: str):
             ),
         })
         items.append(item)
-    return jsonify({"items": items})
+    result = {"items": items}
+    if paged:
+        result.update(total=total, page=page, page_size=page_size)
+    return jsonify(result)
 
 
 @applications_blueprint.post("/<application_id>/approve")

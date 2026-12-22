@@ -69,7 +69,7 @@ try {
   await renderInvoices(target, context);
   check(target.textContent.includes("20.00") && target.textContent.includes("2026-01-02"),
     "Invoice view must show recorded payment details");
-  check(target.textContent.includes("ACTIVE"), "Invoice view must show registration restrictions");
+  check(target.textContent.includes("Đang hoạt động"), "Invoice view must show registration restrictions");
   check(!target.querySelector("form, button"), "Student invoice view must remain read-only");
 } catch (error) {
   failures.push(`Test setup or execution failed: ${error.message}`);

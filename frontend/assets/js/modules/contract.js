@@ -1,4 +1,5 @@
 import { allPages, element, failureMessage, feedback, startPage } from "./student-ui.js";
+import { enumLabel } from "../localization.js";
 
 export async function renderContract(container, context) {
   const { section, loading } = startPage(container, "Hợp đồng và phòng");
@@ -9,7 +10,7 @@ export async function renderContract(container, context) {
     const card = element("article", undefined, "record");
     card.append(
       element("h2", `Hợp đồng ${contract.id}`),
-      element("p", `Trạng thái: ${contract.status}`),
+      element("p", `Trạng thái: ${enumLabel(contract.status)}`),
       element("p", contract.room
         ? `Phòng: ${contract.room.zone} / ${contract.room.floor} / ${contract.room.code}`
         : `Phòng: ${contract.current_room_id}`),

@@ -1,8 +1,8 @@
-# Auth and profile acceptance
+# Nghiệm thu xác thực và hồ sơ
 
-- Register a synthetic student with all profile fields. Verify duplicate email, student code and CCCD are rejected and no incomplete account remains.
-- Log out and log back in; refresh the page and verify the session and profile remain available.
-- Edit phone and address. Verify other fields cannot be edited by a Student and a stale version produces a reload message.
-- Submit invalid credentials and verify an accessible error. Check keyboard navigation and a narrow viewport.
-- Verify API authorization directly; changing browser state must not grant a role. Do not log personal information.
-- Run `tests/auth-profile.html` and `tests/api-client.html` from the frontend static server.
+- Đăng ký sinh viên giả lập với đầy đủ thông tin hồ sơ. Kiểm tra email, mã sinh viên và CCCD trùng bị từ chối và không để lại tài khoản chưa hoàn chỉnh.
+- Đăng xuất rồi đăng nhập lại; tải lại trang và kiểm tra phiên cùng hồ sơ vẫn khả dụng.
+- Sửa số điện thoại và địa chỉ. Kiểm tra sinh viên không sửa được các trường khác và phiên bản cũ hiển thị yêu cầu tải lại.
+- Gửi thông tin đăng nhập không hợp lệ và kiểm tra lỗi có thể truy cập được. Kiểm tra điều hướng bằng bàn phím và màn hình hẹp.
+- Kiểm tra phân quyền trực tiếp qua API; thay đổi trạng thái trình duyệt không được cấp thêm vai trò. Không ghi thông tin cá nhân vào nhật ký.
+- Chạy `tests/auth-profile.html` và `tests/api-client.html` từ máy chủ tĩnh của frontend.

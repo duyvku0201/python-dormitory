@@ -1,4 +1,4 @@
-# Local environment files. Keep only the safe, placeholder-only examples tracked.
+# Tệp môi trường cục bộ. Chỉ theo dõi các tệp mẫu an toàn chứa giá trị giữ chỗ.
 .env
 .env.*
 !.env.example
@@ -6,7 +6,7 @@
 **/.env.*
 !**/.env.example
 
-# Credentials and private keys
+# Thông tin xác thực và khóa riêng
 credentials/
 **/credentials/
 *.pem
@@ -14,7 +14,7 @@ credentials/
 *.p12
 *.pfx
 
-# Python runtime and test artifacts
+# Tệp phát sinh khi chạy và kiểm thử Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -25,7 +25,7 @@ htmlcov/
 venv/
 env/
 
-# Local tooling/editor files
+# Tệp công cụ và trình soạn thảo cục bộ
 .idea/
 .vscode/
 *.swp
@@ -33,7 +33,7 @@ env/
 Thumbs.db
 .DS_Store
 
-# Database exports and local data containing real or unreviewed records.
+# Bản xuất cơ sở dữ liệu và dữ liệu cục bộ chứa bản ghi thực hoặc chưa được rà soát.
 *.dump
 *.dump.gz
 *.backup

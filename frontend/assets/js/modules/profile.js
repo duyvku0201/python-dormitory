@@ -1,3 +1,5 @@
+import { enumLabel, errorLabel } from "../localization.js";
+
 export async function renderProfile(container, context) {
   container.replaceChildren();
   const loading = document.createElement("p");
@@ -18,7 +20,7 @@ export async function renderProfile(container, context) {
     const term = document.createElement("dt");
     const description = document.createElement("dd");
     term.textContent = label;
-    description.textContent = student[key] || "—";
+    description.textContent = (key === "gender" ? enumLabel(student[key]) : student[key]) || "—";
     details.append(term, description);
   }
   const form = document.createElement("form");
@@ -66,7 +68,7 @@ export async function renderProfile(container, context) {
     } catch (failure) {
       error.textContent = failure.status === 409
         ? "Hồ sơ đã thay đổi. Vui lòng tải lại trang trước khi lưu."
-        : failure.message;
+        : errorLabel(failure);
     } finally {
       button.disabled = false;
     }

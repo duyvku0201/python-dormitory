@@ -1,5 +1,6 @@
 import { allPages, element, startPage } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
 export async function renderApplicationReview(container, context, statusFilter = "") {
   const { section, loading } = startPage(container, "Xét duyệt đơn nội trú");
@@ -17,10 +18,10 @@ export async function renderApplicationReview(container, context, statusFilter =
     const card = element("article", undefined, "record");
     card.dataset.entityId = application.id;
     card.append(element("h2", `Đơn ${application.id}`));
-    card.append(element("p", `Trạng thái: ${application.status} · Nguyện vọng: ${application.desired_capacity} người`));
+    card.append(element("p", `Trạng thái: ${enumLabel(application.status)} · Nguyện vọng: ${application.desired_capacity} người`));
     section.append(card);
     const { student } = await context.api.request(`/students/${encodeURIComponent(application.student_id)}`);
-    card.append(element("p", `Sinh viên: ${student.student_code} – ${student.full_name} · Giới tính: ${student.gender}`));
+    card.append(element("p", `Sinh viên: ${student.student_code} – ${student.full_name} · Giới tính: ${enumLabel(student.gender)}`));
     if (!["PENDING", "UNDER_REVIEW"].includes(application.status)) continue;
     const options = await context.api.request(`/applications/${encodeURIComponent(application.id)}/room-options`);
     const rooms = [...options.items].sort((a, b) => a.code.localeCompare(b.code));
@@ -45,7 +46,7 @@ export async function renderApplicationReview(container, context, statusFilter =
     if (application.status === "UNDER_REVIEW" && rooms.length) {
       card.append(makeForm([
         { name: "room_id", label: "Phòng đủ điều kiện", choices: [["", "Chọn phòng"], ...rooms.map((room) => [
-          room.id, `${room.zone_code} / ${room.floor_code} / ${room.code} · ${room.occupancy}/${room.capacity} chỗ · ${room.effective_gender_designation || "Không giới hạn"}`
+          room.id, `${room.zone_code} / ${room.floor_code} / ${room.code} · ${room.occupancy}/${room.capacity} chỗ · ${enumLabel(room.effective_gender_designation) || "Không giới hạn"}`
         ])] },
         { name: "due_at", label: "Hạn thanh toán", type: "datetime-local" },
         { name: "reason", label: "Lý do duyệt", type: "textarea" }

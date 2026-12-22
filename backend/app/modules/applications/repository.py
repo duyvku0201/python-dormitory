@@ -85,7 +85,7 @@ class ApplicationRepository:
             query = query.filter(Application.status == status)
         total = query.count()
         items = (
-            query.order_by(Application.submitted_at.desc())
+            query.order_by(Application.submitted_at.desc(), Application.id)
             .offset((page - 1) * page_size)
             .limit(page_size)
             .all()

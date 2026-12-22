@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import or_
+from sqlalchemy import case, func, or_
 
 from app.extensions import db
 from app.models.contract import Contract, RoomStay
 from app.models.facility import Floor, Room, Zone
 from app.models.student import Student
+
+_STRIP_WHITESPACE = (
+    "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \x85\xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
 
 
 class FacilityRepository:
@@ -172,6 +178,77 @@ class FacilityRepository:
             )
             .all()
         )
+
+    def list_eligible_room_page(
+        self,
+        *,
+        student_gender: str,
+        page: int,
+        page_size: int,
+        desired_capacity: int | None = None,
+        exclude_room_id: Any | None = None,
+    ) -> tuple[list[tuple[Room, Floor, Zone]], int]:
+        if not isinstance(student_gender, str) or not student_gender.strip():
+            return [], 0
+
+        gender = student_gender.strip().upper()
+        # Match Python's str.strip(), including whitespace other than ASCII space.
+        def normalized(column):
+            return func.upper(func.trim(column, _STRIP_WHITESPACE))
+
+        designation = func.coalesce(
+            func.nullif(Room.gender_designation, ""),
+            func.nullif(Floor.gender_designation, ""),
+            Zone.gender_designation,
+        )
+        occupancy = (
+            self.session.query(func.count(RoomStay.id))
+            .filter(
+                RoomStay.room_id == Room.id,
+                RoomStay.status.in_(("RESERVED", "OCCUPIED")),
+            )
+            .correlate(Room)
+            .scalar_subquery()
+        )
+        conflicting_resident = (
+            self.session.query(RoomStay.id)
+            .join(Contract, RoomStay.contract_id == Contract.id)
+            .join(Student, Contract.student_id == Student.id)
+            .filter(
+                RoomStay.room_id == Room.id,
+                RoomStay.status.in_(("RESERVED", "OCCUPIED")),
+                or_(Student.gender.is_(None), normalized(Student.gender) != gender),
+            )
+            .correlate(Room)
+            .exists()
+        )
+        query = (
+            self.session.query(Room, Floor, Zone)
+            .join(Floor, Room.floor_id == Floor.id)
+            .join(Zone, Floor.zone_id == Zone.id)
+            .filter(
+                Room.is_deleted.is_(False),
+                Floor.is_deleted.is_(False),
+                Zone.is_deleted.is_(False),
+                Room.operational_status == "ACTIVE",
+                Floor.status == "ACTIVE",
+                Zone.status == "ACTIVE",
+                or_(designation.is_(None), normalized(designation) == gender),
+                ~conflicting_resident,
+                occupancy < Room.capacity,
+            )
+        )
+        if exclude_room_id is not None:
+            query = query.filter(Room.id != exclude_room_id)
+        total = query.count()
+        order = []
+        if desired_capacity is not None:
+            for column in (Zone.gender_designation, Floor.gender_designation, Room.gender_designation):
+                order.append(case((column.is_(None), 1), (normalized(column) == gender, 0), else_=2))
+            order.append(case((Room.capacity == desired_capacity, 0), else_=1))
+        order.extend((Zone.code.collate("C"), Floor.code.collate("C"), Room.code.collate("C")))
+        items = query.order_by(*order).offset((page - 1) * page_size).limit(page_size).all()
+        return items, total
 
     def list_room_hierarchies_for_update(
         self,

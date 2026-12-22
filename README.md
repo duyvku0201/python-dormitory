@@ -1,13 +1,13 @@
 # Website quản lý và giám sát hoạt động ký túc xá
 
-Đồ án xây dựng hệ thống Client–Server quản lý ký túc xá cho Administrator, Dormitory Manager và Student.
+Đồ án xây dựng hệ thống máy khách – máy chủ quản lý ký túc xá cho quản trị viên, người quản lý và sinh viên.
 
 ## Trạng thái hiện tại
 
 - Backend (Flask REST API + SQLAlchemy + Alembic + PostgreSQL) đã triển khai các module: `health`, `auth`, `periods`, `facilities`, `students`, `applications`, `contracts`, `billing`, `payments`, `incidents`, `announcements`, `history`, `trash` (Tasks 01–15).
-- Frontend NiceGUI có các luồng sinh viên, màn hình quản lý nghiệp vụ, dashboard, thùng rác, lịch sử phiên bản và audit; frontend JavaScript/HTML/CSS/Bootstrap cũ vẫn được giữ lại.
+- Frontend NiceGUI có các luồng sinh viên, màn hình quản lý nghiệp vụ, bảng tổng quan, thùng rác, lịch sử phiên bản và nhật ký kiểm toán; frontend JavaScript/HTML/CSS/Bootstrap cũ vẫn được giữ lại.
 
-## Stack đã thống nhất
+## Công nghệ đã thống nhất
 
 - Backend: Python, Flask REST API, SQLAlchemy, Alembic.
 - Frontend chính: NiceGUI (Python, gọi REST API); frontend JavaScript/HTML/CSS/Bootstrap cũ vẫn có trong repo.
@@ -19,7 +19,7 @@
 ## Giao diện NiceGUI
 
 Frontend NiceGUI nằm trong `frontend/nicegui_app.py` và dùng các component Python để dựng
-layout, điều hướng, form, bảng dữ liệu và dashboard. NiceGUI gọi API Flask hiện có, không
+bố cục, điều hướng, biểu mẫu, bảng dữ liệu và bảng tổng quan. NiceGUI gọi API Flask hiện có, không
 truy cập database trực tiếp.
 
 Sau khi cài dependency và chạy Flask trên cổng `5000`, khởi động giao diện NiceGUI:
@@ -34,11 +34,16 @@ Mở `http://127.0.0.1:8080`. Có thể đổi cổng bằng biến `NICEGUI_POR
 Giao diện có menu theo vai trò, trang tổng quan và các danh sách nội trú; đồng thời hỗ trợ
 các luồng đăng ký/hồ sơ sinh viên, CRUD sinh viên và cơ sở vật chất, cấu hình
 kỳ nội trú, xét duyệt/xếp phòng, hợp đồng/chuyển phòng/trả phòng, hóa đơn/điện/thanh toán,
-sự cố, thông báo, dashboard, thùng rác, lịch sử phiên bản và audit theo quyền. Mọi dữ liệu
+sự cố, thông báo, bảng tổng quan, thùng rác, lịch sử phiên bản và nhật ký kiểm toán theo quyền. Mọi dữ liệu
 vẫn đi qua Flask REST API; NiceGUI không truy cập database trực tiếp. Tài liệu kiến trúc
 MVP ban đầu mô tả frontend JavaScript/Bootstrap; giao diện NiceGUI hiện là frontend chính,
 còn client cũ vẫn được giữ lại. Phiên NiceGUI được lưu trong bộ nhớ của tiến trình, vì vậy
 cần đăng nhập lại sau khi khởi động lại NiceGUI.
+
+Các danh sách và ô chọn dữ liệu trong NiceGUI tải theo trang, mặc định tối đa 15 bản ghi;
+dùng nút Trước/Tiếp để chuyển trang và nút lọc để quay về trang đầu. Lịch sử sự cố được tải
+khi mở chi tiết. Client JavaScript cũ và các API không truyền tham số phân trang vẫn giữ
+hành vi tương thích trước đây.
 
 ## Yêu cầu môi trường
 
@@ -129,26 +134,30 @@ Thay vì chạy migration ở Bước 5 trên database mới, có thể nhập f
 ```powershell
 psql -U postgres -c "CREATE DATABASE dormitory_demo;"
 psql -U postgres -d dormitory_demo -v ON_ERROR_STOP=1 -f .\dormitory.sql
+psql -U postgres -d dormitory_demo -v ON_ERROR_STOP=1 -f .\demo_data.sql
 ```
 
 Chỉ nhập vào **database trống**, không nhập lại vào database đã có schema hoặc dữ liệu.
+Nếu đã nhập `dormitory.sql`, chỉ chạy dòng nhập `demo_data.sql` để bổ sung dữ liệu.
+Script bổ sung chỉ chạy trên database tên `dormitory_demo`, không xóa dữ liệu hiện có,
+và tự hủy giao dịch nếu dữ liệu mẫu đã tồn tại hoặc phòng mẫu không còn phù hợp.
 Đổi tên database trong `DATABASE_URL` của `backend\.env` thành `dormitory_demo`.
 File đã ghi nhận migration `0002_contract_transfers`; không cần chạy lại migration
 ban đầu, nhưng vẫn chạy `db upgrade` khi dự án có migration mới.
 
-Dữ liệu gồm 3 tòa, mỗi tòa 5 tầng, mỗi tầng 30 phòng (450 phòng, sức chứa mặc định
-4 người) và 31 hồ sơ sinh viên để kiểm thử danh sách nhiều trang. Mã phòng có dạng
+Dữ liệu gồm 3 tòa, 15 tầng, 450 phòng, 301 sinh viên, 300 đơn đăng ký,
+200 hợp đồng, 400 hóa đơn, 30 sự cố và 3 thông báo. Mã phòng có dạng
 `<tầng><số phòng 2 chữ số>-<tòa>`; ví dụ `230-2`.
 Các tài khoản dùng chung mật khẩu **`Test1234!`**:
 
 | Vai trò | Email |
 | --- | --- |
-| Administrator | `admin@example.com` |
-| Dormitory Manager | `manager@example.com` |
-| Student | `student@example.com` |
+| Quản trị viên | `admin@example.com` |
+| Người quản lý | `manager@example.com` |
+| Sinh viên | `student@example.com` |
 
-Ngoài tài khoản mẫu trên, có thêm `student01@example.com` đến
-`student30@example.com`, mỗi tài khoản có hồ sơ riêng. Chỉ dùng database và mật khẩu
+Ngoài tài khoản mẫu trên, có thêm `student001@example.com` đến
+`student300@example.com`, mỗi tài khoản có hồ sơ riêng. Chỉ dùng database và mật khẩu
 mẫu trong môi trường kiểm thử cục bộ, không dùng trong production.
 
 ### Bước 5: Chạy database migrations
@@ -277,15 +286,15 @@ Mở `http://127.0.0.1:8000`. Nếu backend không chạy tại `http://127.0.0.
 
 Tất cả endpoint sử dụng tiền tố `/api/v1`:
 
-- **Health:** `/api/v1/health`
-- **Auth:** `/api/v1/auth/...`
-- **Periods & Facilities:** `/api/v1/periods...`, `/api/v1/buildings...`, `/api/v1/rooms...`
-- **Students, Applications & Contracts:** `/api/v1/students...`, `/api/v1/applications...`, `/api/v1/contracts...`
-- **Billing & Electricity:** `/api/v1/invoices`, `/api/v1/invoices/<id>/void`, `/api/v1/invoices/<id>/adjust`, `/api/v1/rooms/<id>/meter-readings`
-- **Payments & Restrictions:** `/api/v1/invoices/<id>/record-payment`, `/api/v1/invoices/<id>/release-restrictions`, `/api/v1/restrictions`, `/api/v1/contracts/<id>/financial-adjustments`, `/api/v1/financial-adjustments/<id>/settle`
-- **Incidents:** `/api/v1/incidents`, `/api/v1/incidents/<id>`, `/api/v1/incidents/<id>/transition`, `/api/v1/incidents/<id>/close`
-- **Announcements:** `/api/v1/announcements`, `/api/v1/announcements/<id>/publish`, `/api/v1/announcements/<id>/archive`, `/api/v1/announcements/<id>/read`
-- **History, Audit & Trash:** `/api/v1/history/<entity_type>/<entity_id>/versions`, `/api/v1/history/<entity_type>/<entity_id>/restore`, `/api/v1/audit-events` (Admin), `/api/v1/trash`, `/api/v1/trash/<entity_type>/<record_id>/restore`
+- **Tình trạng hệ thống:** `/api/v1/health`
+- **Xác thực:** `/api/v1/auth/...`
+- **Kỳ nội trú và cơ sở vật chất:** `/api/v1/periods...`, `/api/v1/buildings...`, `/api/v1/rooms...`
+- **Sinh viên, đơn đăng ký và hợp đồng:** `/api/v1/students...`, `/api/v1/applications...`, `/api/v1/contracts...`
+- **Hóa đơn và tiền điện:** `/api/v1/invoices`, `/api/v1/invoices/<id>/void`, `/api/v1/invoices/<id>/adjust`, `/api/v1/rooms/<id>/meter-readings`
+- **Thanh toán và hạn chế:** `/api/v1/invoices/<id>/record-payment`, `/api/v1/invoices/<id>/release-restrictions`, `/api/v1/restrictions`, `/api/v1/contracts/<id>/financial-adjustments`, `/api/v1/financial-adjustments/<id>/settle`
+- **Sự cố:** `/api/v1/incidents`, `/api/v1/incidents/<id>`, `/api/v1/incidents/<id>/transition`, `/api/v1/incidents/<id>/close`
+- **Thông báo:** `/api/v1/announcements`, `/api/v1/announcements/<id>/publish`, `/api/v1/announcements/<id>/archive`, `/api/v1/announcements/<id>/read`
+- **Lịch sử, kiểm toán và thùng rác:** `/api/v1/history/<entity_type>/<entity_id>/versions`, `/api/v1/history/<entity_type>/<entity_id>/restore`, `/api/v1/audit-events` (quản trị viên), `/api/v1/trash`, `/api/v1/trash/<entity_type>/<record_id>/restore`
 
 Chi tiết request/response xem [docs/08-api-specification.md](docs/08-api-specification.md).
 
@@ -300,27 +309,27 @@ Chi tiết request/response xem [docs/08-api-specification.md](docs/08-api-speci
 
 Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi thay đổi code. Quy trình nhánh/PR/merge chi tiết ở [docs/git-workflow.md](docs/git-workflow.md).
 
-1. [Project Overview](docs/01-project-overview.md)
-2. [Requirements Specification](docs/02-requirements.md)
-3. [Use Cases](docs/03-use-cases.md)
-4. [System Architecture](docs/04-system-architecture.md)
-5. [Database ERD](docs/05-database-erd.md)
-6. [Data Versioning Design](docs/06-data-versioning.md)
-7. [Soft Delete & Audit Log Design](docs/07-soft-delete-audit-log.md)
-8. [REST API Specification](docs/08-api-specification.md)
-9. [Development Roadmap](docs/09-development-roadmap.md)
-10. [Team Task Allocation](docs/10-team-task-allocation.md)
-11. [Database Design Review](docs/11-database-design-review.md)
-12. [Implementation Plan](docs/implementation-plan.md)
-13. [Task Breakdown](docs/task-breakdown.md)
-14. [Full Design Draft](docs/superpowers/specs/2026-12-06-dormitory-management-design.md)
+1. [Tổng quan dự án](docs/01-project-overview.md)
+2. [Đặc tả yêu cầu](docs/02-requirements.md)
+3. [Các trường hợp sử dụng](docs/03-use-cases.md)
+4. [Kiến trúc hệ thống](docs/04-system-architecture.md)
+5. [Sơ đồ cơ sở dữ liệu](docs/05-database-erd.md)
+6. [Thiết kế phiên bản dữ liệu](docs/06-data-versioning.md)
+7. [Thiết kế xóa mềm và nhật ký kiểm toán](docs/07-soft-delete-audit-log.md)
+8. [Đặc tả REST API](docs/08-api-specification.md)
+9. [Lộ trình phát triển](docs/09-development-roadmap.md)
+10. [Phân công nhóm](docs/10-team-task-allocation.md)
+11. [Đánh giá thiết kế cơ sở dữ liệu](docs/11-database-design-review.md)
+12. [Kế hoạch triển khai](docs/implementation-plan.md)
+13. [Phân chia công việc](docs/task-breakdown.md)
+14. [Bản thiết kế đầy đủ](docs/superpowers/specs/2026-12-06-dormitory-management-design.md)
 
 ## Quy tắc nghiệp vụ trọng tâm
 
 - Một sinh viên tối đa một đơn nội trú hiệu lực mỗi kỳ; có thể nộp lại sau khi đơn bị từ chối/hủy.
 - Khi duyệt, phòng được giữ chỗ và hợp đồng tính từ ngày duyệt; sinh viên phải thanh toán đủ trước khi nhận phòng.
-- Tiền phòng và nước thu đầu kỳ; điện lập hóa đơn theo phòng/tháng. Hóa đơn điện nợ quá hạn ảnh hưởng tất cả sinh viên lưu trú trong tháng đó; Dormitory Manager xác nhận gỡ hạn chế sau khi trả.
-- Lịch sử phiên bản, audit, soft delete và restore phải tuân thủ cùng transaction và ràng buộc nghiệp vụ.
+- Tiền phòng và nước thu đầu kỳ; điện lập hóa đơn theo phòng/tháng. Hóa đơn điện nợ quá hạn ảnh hưởng tất cả sinh viên lưu trú trong tháng đó; người quản lý xác nhận gỡ hạn chế sau khi trả.
+- Lịch sử phiên bản, kiểm toán, xóa mềm và khôi phục phải tuân thủ cùng giao dịch và ràng buộc nghiệp vụ.
 
 ## Phê duyệt
 

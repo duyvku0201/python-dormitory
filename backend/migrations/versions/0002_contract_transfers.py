@@ -1,4 +1,4 @@
-"""Persist pending contract transfer requests.
+"""Lưu các yêu cầu chuyển phòng đang chờ xử lý.
 
 Revision ID: 0002_contract_transfers
 Revises: 0001_initial_schema

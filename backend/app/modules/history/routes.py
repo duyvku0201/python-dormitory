@@ -46,11 +46,42 @@ def _reason(payload: dict) -> str:
     return reason.strip()
 
 
+def _pagination_args() -> tuple[int, int] | None:
+    if "page" not in request.args and "page_size" not in request.args:
+        return None
+    try:
+        page = int(request.args.get("page", 1))
+        page_size = int(request.args.get("page_size", 50))
+    except ValueError as error:
+        raise ValueError("page and page_size must be integers") from error
+    if page < 1 or not 1 <= page_size <= 100:
+        raise ValueError("page must be positive and page_size must be between 1 and 100")
+    return page, page_size
+
+
 @history_blueprint.get("/api/v1/history/<entity_type>/<entity_id>/versions")
 def list_versions(entity_type: str, entity_id: str):
     actor = _require_actor()
-    items = HistoryService().list_versions(actor=actor, entity_type=entity_type, entity_id=entity_id)
-    return jsonify({"items": [serialize_version(v) for v in items]})
+    pagination = _pagination_args()
+    result = HistoryService().list_versions(
+        actor=actor,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        page=pagination[0] if pagination else None,
+        page_size=pagination[1] if pagination else None,
+    )
+    if pagination is None:
+        return jsonify({"items": [serialize_version(v) for v in result]})
+    items, total, current_version = result
+    return jsonify(
+        {
+            "items": [serialize_version(v) for v in items],
+            "total": total,
+            "page": pagination[0],
+            "page_size": pagination[1],
+            "current_version": current_version,
+        }
+    )
 
 
 @history_blueprint.get("/api/v1/history/<entity_type>/<entity_id>/versions/<int:version_no>")

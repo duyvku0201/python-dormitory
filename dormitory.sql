@@ -1,6 +1,6 @@
--- PostgreSQL 16+: import into an empty database only.
--- Development/demo data only. Do not use these accounts in production.
--- Schema generated from Alembic migrations through 0002_contract_transfers.
+-- Yêu cầu PostgreSQL 16 trở lên; chỉ nhập vào cơ sở dữ liệu trống.
+-- Chỉ dùng cho dữ liệu phát triển/minh họa. Không sử dụng các tài khoản này trong môi trường thực tế.
+-- Lược đồ được tạo từ các migration Alembic đến 0002_contract_transfers.
 BEGIN;
 
 CREATE TABLE alembic_version (
@@ -8,7 +8,7 @@ CREATE TABLE alembic_version (
     CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
 );
 
--- Running upgrade  -> 0001_initial_schema
+-- Đang áp dụng migration  -> 0001_initial_schema
 
 CREATE TABLE user_accounts (
             email_normalized VARCHAR(254) NOT NULL, 
@@ -460,7 +460,7 @@ CREATE UNIQUE INDEX uq_room_stays_active_contract ON room_stays (contract_id) WH
 
 INSERT INTO alembic_version (version_num) VALUES ('0001_initial_schema') RETURNING alembic_version.version_num;
 
--- Running upgrade 0001_initial_schema -> 0002_contract_transfers
+-- Đang áp dụng migration 0001_initial_schema -> 0002_contract_transfers
 
 CREATE TABLE contract_transfers (
     contract_id UUID NOT NULL, 
@@ -491,7 +491,7 @@ CREATE UNIQUE INDEX uq_contract_transfers_pending_contract ON contract_transfers
 
 UPDATE alembic_version SET version_num='0002_contract_transfers' WHERE alembic_version.version_num = '0001_initial_schema';
 
--- Sample password for all three accounts: Test1234!
+-- Mật khẩu mẫu cho cả ba tài khoản: Test1234!
 INSERT INTO user_accounts (id, email_normalized, password_hash, role, status)
 SELECT gen_random_uuid(), email, 
        'scrypt:32768:8:1$fYjbBBIKEUA0mvje$11b62d1e9caff533a4c3c369136711273dafa33be7121b37d34bc8020b7b9088a567099dce367acc1f2b1e69f00ef9040c46168a11ee68f226cef2df656bde4c',
@@ -506,18 +506,18 @@ INSERT INTO students (
     id, user_id, student_code, cccd, full_name, date_of_birth, gender,
     phone_number, address, faculty, class_name, academic_year
 )
-SELECT gen_random_uuid(), id, 'SVTEST001', '000000000001', 'Sinh vien mau',
-       DATE '2004-01-01', 'MALE', '0000000000', 'Dia chi mau',
-       'Cong nghe thong tin', 'LOPTEST', '2022-2026'
+SELECT gen_random_uuid(), id, 'SVTEST001', '000000000001', 'Sinh viên mẫu',
+       DATE '2004-01-01', 'MALE', '0000000000', 'Địa chỉ mẫu',
+       'Công nghệ thông tin', 'LOPTEST', '2022-2026'
 FROM user_accounts
 WHERE email_normalized = 'student@example.com';
 
 INSERT INTO zones (id, code, name, status)
-SELECT gen_random_uuid(), building::text, 'Toa ' || building, 'ACTIVE'
+SELECT gen_random_uuid(), building::text, 'Tòa ' || building, 'ACTIVE'
 FROM generate_series(1, 3) AS building;
 
 INSERT INTO floors (id, zone_id, code, name, status)
-SELECT gen_random_uuid(), z.id, floor_number::text, 'Tang ' || floor_number, 'ACTIVE'
+SELECT gen_random_uuid(), z.id, floor_number::text, 'Tầng ' || floor_number, 'ACTIVE'
 FROM zones AS z
 CROSS JOIN generate_series(1, 5) AS floor_number;
 
@@ -529,7 +529,7 @@ FROM floors AS f
 JOIN zones AS z ON z.id = f.zone_id
 CROSS JOIN generate_series(1, 30) AS room_number;
 
--- Preserve the initial snapshot expected for versioned entities.
+-- Giữ lại ảnh chụp ban đầu cần thiết cho các thực thể được quản lý phiên bản.
 INSERT INTO entity_versions (
     id, entity_type, entity_id, version_no, snapshot_schema_version, snapshot_json
 )

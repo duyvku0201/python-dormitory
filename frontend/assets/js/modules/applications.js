@@ -1,4 +1,5 @@
 import { allPages, element, failureMessage, feedback, startPage } from "./student-ui.js";
+import { enumLabel } from "../localization.js";
 
 export async function renderApplications(container, context) {
   const { section, loading } = startPage(container, "Đơn đăng ký nội trú");
@@ -64,7 +65,7 @@ export async function renderApplications(container, context) {
   if (!applications.length) section.append(element("p", "Chưa có đơn đăng ký."));
   for (const application of applications) {
     const card = element("article", undefined, "record");
-    card.append(element("p", `Kỳ: ${periodNames.get(application.stay_period_id) || application.stay_period_id} · Sức chứa: ${application.desired_capacity} · Trạng thái: ${application.status}`));
+    card.append(element("p", `Kỳ: ${periodNames.get(application.stay_period_id) || application.stay_period_id} · Sức chứa: ${application.desired_capacity} · Trạng thái: ${enumLabel(application.status)}`));
     if (application.rejection_reason) card.append(element("p", `Lý do: ${application.rejection_reason}`));
     if (["PENDING", "UNDER_REVIEW"].includes(application.status)) {
       const cancel = element("button", "Hủy đơn", "button");

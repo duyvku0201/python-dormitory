@@ -1,52 +1,52 @@
-# Contributing
+# Hướng dẫn đóng góp
 
-This repository follows the approved MVP architecture and module boundaries. Read this guide with [the implementation plan](docs/implementation-plan.md), [task breakdown](docs/task-breakdown.md), [system architecture](docs/04-system-architecture.md), [REST API specification](docs/08-api-specification.md), [testing strategy](docs/testing-strategy.md), and [Git workflow](docs/git-workflow.md).
+Kho mã này tuân theo kiến trúc MVP và ranh giới các module đã được phê duyệt. Đọc hướng dẫn này cùng [kế hoạch triển khai](docs/implementation-plan.md), [phân rã công việc](docs/task-breakdown.md), [kiến trúc hệ thống](docs/04-system-architecture.md), [đặc tả REST API](docs/08-api-specification.md), [chiến lược kiểm thử](docs/testing-strategy.md) và [quy trình Git](docs/git-workflow.md).
 
-## Approved technical decisions
+## Các quyết định kỹ thuật đã được phê duyệt
 
-- Backend: Python and Flask REST API. Data access uses SQLAlchemy; Alembic is the only way to change the database schema. PostgreSQL is hosted by Supabase.
-- Frontend: separate vanilla JavaScript, HTML, CSS, and Bootstrap application. It communicates with the backend over JSON HTTP APIs; it never connects directly to the database.
-- Tests: pytest. Use a separate test database with PostgreSQL constraints matching the target environment and synthetic fixtures only.
-- Do not add Node.js, Prisma, another ORM, or a new framework. Do not add lint or formatting tools solely to enforce style. Discuss a genuine architecture change before implementing it.
+- Backend: Python và Flask REST API. Truy cập dữ liệu qua SQLAlchemy; Alembic là cách duy nhất để thay đổi schema cơ sở dữ liệu. PostgreSQL được lưu trữ trên Supabase.
+- Frontend: ứng dụng JavaScript thuần, HTML, CSS và Bootstrap riêng biệt. Ứng dụng giao tiếp với backend qua JSON HTTP API; không bao giờ kết nối trực tiếp với cơ sở dữ liệu.
+- Kiểm thử: pytest. Dùng cơ sở dữ liệu kiểm thử riêng với các ràng buộc PostgreSQL tương ứng môi trường đích và chỉ dùng dữ liệu kiểm thử tổng hợp.
+- Không thêm Node.js, Prisma, ORM khác hoặc framework mới. Không thêm công cụ lint hay định dạng chỉ để áp đặt kiểu mã. Thảo luận trước khi thực hiện thay đổi kiến trúc thực sự cần thiết.
 
-## Source organization
+## Tổ chức mã nguồn
 
-Keep implementation within the target layout in `docs/task-breakdown.md` and the boundaries in `docs/04-system-architecture.md`:
+Giữ phần triển khai trong cấu trúc đích tại `docs/task-breakdown.md` và ranh giới tại `docs/04-system-architecture.md`:
 
-- `backend/app/api/` contains shared API concerns such as error handling; `backend/app/security/` contains authentication and permission helpers; `backend/app/models/` contains SQLAlchemy entities.
-- `backend/app/modules/<module>/` owns a module's `routes.py`, `schemas.py`, `service.py`, and `repository.py` (plus small cohesive module files where the task plan specifies them). Routes validate/serialize; services own business rules, permissions, transactions, versioning, and audit; repositories own persistence queries.
-- Cross-module service boundaries must remain explicit. Routes must not bypass services to mutate business entities.
-- `backend/migrations/` contains Alembic environment and revisions. Never edit a shared or applied revision; add a corrective revision.
-- `backend/tests/` mirrors concerns/modules, for example `tests/api/`, `tests/db/`, `tests/security/`, and `tests/services/`. Frontend stays separate; acceptance checklists belong under `frontend/tests/acceptance/` as specified by the plan.
-- Keep docs under `docs/`; do not introduce business modules, models, schema, or dependencies as part of documentation-only work.
+- `backend/app/api/` chứa các thành phần API dùng chung như xử lý lỗi; `backend/app/security/` chứa các hàm hỗ trợ xác thực và phân quyền; `backend/app/models/` chứa các thực thể SQLAlchemy.
+- `backend/app/modules/<module>/` chứa `routes.py`, `schemas.py`, `service.py` và `repository.py` của module (cùng các file nhỏ liên quan chặt chẽ khi kế hoạch công việc quy định). Route kiểm tra/tuần tự hóa dữ liệu; service chịu trách nhiệm về quy tắc nghiệp vụ, quyền, giao dịch, phiên bản và kiểm toán; repository chịu trách nhiệm truy vấn lưu trữ.
+- Ranh giới service giữa các module phải rõ ràng. Route không được bỏ qua service để thay đổi thực thể nghiệp vụ.
+- `backend/migrations/` chứa môi trường và các revision Alembic. Không bao giờ sửa revision đã chia sẻ hoặc đã áp dụng; hãy thêm revision sửa lỗi.
+- `backend/tests/` được tổ chức theo các mối quan tâm/module, ví dụ `tests/api/`, `tests/db/`, `tests/security/` và `tests/services/`. Frontend tách biệt; danh sách kiểm tra nghiệm thu đặt trong `frontend/tests/acceptance/` theo kế hoạch.
+- Đặt tài liệu trong `docs/`; không thêm module nghiệp vụ, model, schema hoặc phụ thuộc trong công việc chỉ thay đổi tài liệu.
 
-## Python and API conventions
+## Quy ước Python và API
 
-- Use four spaces for indentation, UTF-8, and readable lines. Follow Python's standard `snake_case` for modules, packages, functions, methods, and variables; `PascalCase` for classes; and `UPPER_SNAKE_CASE` for module constants. Prefer explicit names and small functions with one clear responsibility.
-- Use type annotations on public service/API helpers where they clarify inputs and outputs. Keep Flask request handling thin: validate input, call the service, and serialize the result.
-- Use `snake_case` for database tables and columns. Entity/model classes use singular `PascalCase` names; foreign keys end in `_id`; timestamps use clear `_at` names and timezone-aware values. Use UUID identifiers and database constraints/indexes from the approved design. Do not invent alternate names or duplicate state outside the owning entity/module.
-- API routes use `/api/v1`, plural resource names, JSON bodies, and the established endpoint contract in `docs/08-api-specification.md`. Lists have stable sorting, filtering, and pagination. Versioned mutations require `expected_version`; administrative changes requiring a reason must receive one.
-- Successful responses use the resource/collection JSON shape documented for that endpoint. Errors always use `{ "error": { "code": "...", "message": "...", "details": {} } }`. Map validation to 400, unauthenticated to 401, forbidden scope to 403, absent/hidden resources to 404, stale/unique/capacity conflicts to 409, invalid state transitions to 422, and unexpected failures to a generic 500 with request ID.
-- Never return stack traces, SQL, credentials, tokens, or full CCCD values in API errors or logs. Log useful request/error context with sensitive fields masked or omitted. Actor and role come from the authenticated session, never caller-supplied fields.
-- Keep mutations, snapshots, audit/events, and related records in one transaction. Payment and audit/event history are append-only. Soft delete/restore applies only to eligible master entities and must follow the design constraints.
+- Dùng bốn dấu cách để thụt lề, UTF-8 và các dòng dễ đọc. Tuân theo `snake_case` chuẩn Python cho module, package, hàm, phương thức và biến; `PascalCase` cho lớp; `UPPER_SNAKE_CASE` cho hằng số module. Ưu tiên tên rõ ràng và hàm nhỏ có một trách nhiệm cụ thể.
+- Dùng chú thích kiểu cho các hàm hỗ trợ service/API công khai khi giúp làm rõ đầu vào và đầu ra. Giữ phần xử lý request Flask ngắn gọn: kiểm tra đầu vào, gọi service và tuần tự hóa kết quả.
+- Dùng `snake_case` cho bảng và cột cơ sở dữ liệu. Lớp thực thể/model dùng tên `PascalCase` số ít; khóa ngoại kết thúc bằng `_id`; dấu thời gian dùng tên `_at` rõ ràng và giá trị có múi giờ. Dùng định danh UUID và các ràng buộc/chỉ mục cơ sở dữ liệu theo thiết kế đã phê duyệt. Không tự đặt tên khác hoặc nhân đôi trạng thái ngoài thực thể/module sở hữu.
+- Route API dùng `/api/v1`, tên tài nguyên số nhiều, phần thân JSON và hợp đồng endpoint trong `docs/08-api-specification.md`. Danh sách có sắp xếp ổn định, lọc và phân trang. Thay đổi có phiên bản yêu cầu `expected_version`; thay đổi quản trị cần lý do phải nhận lý do đó.
+- Phản hồi thành công dùng cấu trúc JSON tài nguyên/tập hợp được mô tả cho endpoint. Lỗi luôn dùng `{ "error": { "code": "...", "message": "...", "details": {} } }`. Ánh xạ lỗi kiểm tra dữ liệu sang 400, chưa xác thực sang 401, phạm vi bị cấm sang 403, tài nguyên không tồn tại/bị ẩn sang 404, xung đột phiên bản cũ/duy nhất/sức chứa sang 409, chuyển trạng thái không hợp lệ sang 422 và lỗi bất ngờ sang 500 chung kèm request ID.
+- Không bao giờ trả stack trace, SQL, thông tin xác thực, token hoặc CCCD đầy đủ trong lỗi API hay log. Ghi ngữ cảnh request/lỗi hữu ích và che hoặc bỏ trường nhạy cảm. Người thực hiện và vai trò lấy từ phiên đã xác thực, không bao giờ từ trường do bên gọi cung cấp.
+- Giữ các thay đổi, bản chụp, kiểm toán/sự kiện và bản ghi liên quan trong cùng một giao dịch. Lịch sử thanh toán và kiểm toán/sự kiện chỉ được ghi thêm. Xóa mềm/khôi phục chỉ áp dụng cho thực thể dữ liệu chủ đủ điều kiện và phải tuân theo các ràng buộc thiết kế.
 
-## Errors and validation
+## Lỗi và kiểm tra dữ liệu
 
-Validate types, required fields, formats, ranges, ownership, authorization, and lifecycle preconditions at the API/service boundary. Use stable error codes and safe, actionable messages; put field-level validation information in `details` without echoing secrets or sensitive values. Translate known domain conflicts into the documented HTTP status. Do not catch and suppress unexpected exceptions: let the shared error handler log a sanitized traceback and return the generic 500 envelope.
+Kiểm tra kiểu, trường bắt buộc, định dạng, khoảng giá trị, quyền sở hữu, phân quyền và điều kiện tiên quyết của vòng đời tại ranh giới API/service. Dùng mã lỗi ổn định và thông báo an toàn, có thể hành động; đặt thông tin kiểm tra từng trường trong `details` mà không lặp lại bí mật hay giá trị nhạy cảm. Ánh xạ xung đột nghiệp vụ đã biết sang trạng thái HTTP được tài liệu hóa. Không bắt rồi bỏ qua ngoại lệ bất ngờ: để bộ xử lý lỗi chung ghi traceback đã loại bỏ dữ liệu nhạy cảm và trả về cấu trúc lỗi 500 chung.
 
-## Tests
+## Kiểm thử
 
-- Add/update pytest coverage for behavior changes. Name files `test_<subject>.py` and tests `test_<behavior>_<expected_result>`; organize tests by API, DB, security, services, or module as in the task breakdown.
-- Prefer behavior assertions at the narrowest useful level, then run the target test and the relevant module suite. After Task 02, the full backend suite is `cd backend; pytest -q`; targeted tests use `pytest tests/<path> -q` from `backend/`.
-- Fixtures must be deterministic, isolated, and synthetic. Never use real CCCD, names/contact data, credentials, production dumps, or a production database. Concurrency and transaction guarantees require PostgreSQL test connections where the strategy calls for them; mocks do not replace those checks.
-- Follow `docs/testing-strategy.md` for the module matrix and critical rollback, authorization, concurrency, money/date, and restore cases. Do not add tools solely for formatting/linting.
+- Thêm/cập nhật kiểm thử pytest cho thay đổi hành vi. Đặt tên file `test_<subject>.py` và kiểm thử `test_<behavior>_<expected_result>`; tổ chức theo API, DB, bảo mật, service hoặc module như trong phân rã công việc.
+- Ưu tiên kiểm tra hành vi ở mức hẹp nhất có ích, sau đó chạy kiểm thử mục tiêu và bộ kiểm thử module liên quan. Sau Task 02, bộ kiểm thử backend đầy đủ là `cd backend; pytest -q`; kiểm thử mục tiêu dùng `pytest tests/<path> -q` từ `backend/`.
+- Dữ liệu kiểm thử phải xác định, độc lập và tổng hợp. Không dùng CCCD, tên/thông tin liên hệ, thông tin xác thực, bản dump hoặc cơ sở dữ liệu sản xuất thực tế. Bảo đảm đồng thời và giao dịch cần kết nối PostgreSQL kiểm thử khi chiến lược yêu cầu; mock không thay thế được các kiểm tra đó.
+- Theo `docs/testing-strategy.md` để xem ma trận module và các trường hợp quan trọng về hoàn tác, phân quyền, đồng thời, tiền/ngày và khôi phục. Không thêm công cụ chỉ để định dạng/lint.
 
-## Configuration and sensitive data
+## Cấu hình và dữ liệu nhạy cảm
 
-Copy the root `.env.example` to a local `.env` and fill in local-only values. The example contains placeholders, not usable credentials. Keep all secrets and database URLs on the backend; never put service keys or DB URLs in frontend files. `.env`, credentials, database exports, and `data/`/`exports/` folders are ignored. Store SQL database dumps under `database-dumps/` or `dumps/`, or name a root-level SQL export `*-export.sql` (for example, `prod-export.sql`); ordinary source `.sql` files remain trackable. Use synthetic fixtures for demos and tests. If a secret or personal data is accidentally committed, treat it as exposed: rotate/revoke the secret and notify the maintainers; deleting it in a later commit is not sufficient.
+Sao chép `.env.example` ở thư mục gốc thành `.env` cục bộ và điền các giá trị chỉ dùng tại máy. File mẫu chứa giá trị giữ chỗ, không phải thông tin xác thực có thể sử dụng. Giữ mọi bí mật và URL cơ sở dữ liệu ở backend; không bao giờ đặt service key hoặc URL DB trong file frontend. `.env`, thông tin xác thực, bản xuất cơ sở dữ liệu và các thư mục `data/`/`exports/` bị bỏ qua. Lưu bản dump SQL trong `database-dumps/` hoặc `dumps/`, hoặc đặt tên bản xuất SQL ở thư mục gốc theo mẫu `*-export.sql` (ví dụ `prod-export.sql`); các file nguồn `.sql` thông thường vẫn được theo dõi. Dùng dữ liệu kiểm thử tổng hợp cho demo và kiểm thử. Nếu bí mật hoặc dữ liệu cá nhân vô tình được commit, coi như đã lộ: xoay vòng/thu hồi bí mật và thông báo cho người bảo trì; chỉ xóa ở commit sau là không đủ.
 
-## Branch, commit, pull request, and review
+## Nhánh, commit, pull request và rà soát
 
-Follow `docs/git-workflow.md`. Use a short-lived branch from current `main`: `feat/<module>-<task>`, `fix/<issue>`, `docs/<topic>`, or `test/<module>`. Make focused imperative commits with `feat:`, `fix:`, `test:`, or `docs:` prefixes. Open one PR per coherent task; include task ID, purpose/scope, dependencies, checks/evidence, and any migration/config impact. Require one teammate review; both reviewers inspect every migration and changes to approval, transfer, payment, or restore. Resolve feedback and rerun affected checks before merge. The repository merge method is **squash merge**; PRs should be merged with squash and a descriptive final commit subject.
+Theo `docs/git-workflow.md`. Tạo nhánh ngắn hạn từ `main` hiện tại: `feat/<module>-<task>`, `fix/<issue>`, `docs/<topic>` hoặc `test/<module>`. Tạo commit tập trung, dùng câu mệnh lệnh với tiền tố `feat:`, `fix:`, `test:` hoặc `docs:`. Mở một PR cho mỗi công việc gắn kết; nêu ID công việc, mục đích/phạm vi, phụ thuộc, kiểm tra/bằng chứng và ảnh hưởng đến migration/cấu hình nếu có. Yêu cầu một đồng đội rà soát; cả hai người rà soát mọi migration và thay đổi liên quan đến duyệt, chuyển phòng, thanh toán hoặc khôi phục. Xử lý phản hồi và chạy lại các kiểm tra bị ảnh hưởng trước khi merge. Phương thức merge của kho mã là **squash merge**; PR phải được merge bằng squash với tiêu đề commit cuối có tính mô tả.
 
-For migrations, include upgrade/rollback notes and schema/constraint/index impact, test from a clean test DB, and obtain the second review. Do not rewrite a shared/applied migration. See the workflow doc for the checklist and release gates.
+Với migration, nêu ghi chú nâng cấp/hoàn tác và ảnh hưởng đến schema/ràng buộc/chỉ mục, kiểm thử từ DB kiểm thử sạch và nhận lượt rà soát thứ hai. Không viết lại migration đã chia sẻ/áp dụng. Xem tài liệu quy trình để biết danh sách kiểm tra và điều kiện phát hành.

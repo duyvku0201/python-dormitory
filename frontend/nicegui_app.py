@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 from datetime import datetime, timezone
 from http.cookiejar import CookieJar
@@ -10,6 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import build_opener, HTTPCookieProcessor, Request
 
 from nicegui import app, context, ui
+from nicegui.translations import translations
 
 if __package__:
     from .nicegui_admin_pages import register_admin_pages
@@ -19,6 +21,328 @@ else:
 
 API_BASE = os.getenv("DORMITORY_API_BASE", "http://127.0.0.1:5000/api/v1")
 api_sessions: dict[str, "ApiClient"] = {}
+
+# NiceGUI chưa cung cấp bản dịch tiếng Việt cho các thông báo kết nối.
+translations.setdefault("vi", {
+    "connection_lost": "Đã mất kết nối.",
+    "trying_to_reconnect": "Đang thử kết nối lại...",
+    "message_too_long": "Thông điệp quá dài",
+    "message_too_long_body": "Thông điệp quá lớn để truyền qua WebSocket.",
+})
+
+DISPLAY_VALUES = {
+    "ACTIVE": "Đang hoạt động", "INACTIVE": "Ngừng hoạt động", "LOCKED": "Đã khóa",
+    "MALE": "Nam", "FEMALE": "Nữ",
+    "PENDING": "Chờ xử lý", "UNDER_REVIEW": "Đang xét duyệt",
+    "APPROVED": "Đã duyệt", "REJECTED": "Đã từ chối", "CANCELLED": "Đã hủy",
+    "PENDING_PAYMENT": "Chờ thanh toán", "EXPIRED": "Hết hạn",
+    "TERMINATED": "Đã kết thúc", "COMPLETED": "Đã hoàn thành",
+    "DRAFT": "Bản nháp", "OPEN": "Đang mở", "CLOSED": "Đã đóng",
+    "SUBMITTED": "Đã gửi", "RECEIVED": "Đã tiếp nhận",
+    "IN_PROGRESS": "Đang xử lý", "RESOLVED": "Đã xử lý",
+    "PUBLISHED": "Đã công bố", "ARCHIVED": "Đã lưu trữ",
+    "UNPAID": "Chưa thanh toán", "PAID": "Đã thanh toán",
+    "OVERDUE": "Quá hạn", "VOID": "Đã vô hiệu",
+    "ROOM_RENT": "Tiền phòng", "WATER": "Nước", "FEE": "Phí",
+    "ELECTRICITY": "Điện", "CHARGE": "Thu thêm", "REFUND": "Hoàn tiền",
+    "MAINTENANCE": "Bảo trì", "AVAILABLE": "Còn chỗ", "FULL": "Đã đầy",
+    "UNAVAILABLE": "Không khả dụng",
+    "RESERVED": "Đã giữ chỗ", "OCCUPIED": "Đang ở", "ENDED": "Đã kết thúc",
+    "SETTLED": "Đã quyết toán", "RELEASED": "Đã gỡ hạn chế",
+    "STUDENT": "Sinh viên", "ZONE": "Khu", "FLOOR": "Tầng",
+    "ROOM": "Phòng", "APPLICATION": "Đơn đăng ký", "CONTRACT": "Hợp đồng",
+    "INVOICE": "Hóa đơn", "CREATE": "Tạo mới", "UPDATE": "Cập nhật",
+    "DELETE": "Xóa", "SOFT_DELETE": "Xóa mềm", "RESTORE": "Khôi phục",
+    "STAY_PERIOD": "Kỳ nội trú", "ELECTRICITY_TARIFF": "Đơn giá điện",
+    "FINANCIAL_ADJUSTMENT": "Điều chỉnh tài chính", "USER_ACCOUNT": "Tài khoản",
+    "REGISTRATION_RESTRICTION": "Hạn chế đăng ký", "PAYMENT": "Thanh toán",
+    "METER_READING": "Chỉ số điện", "ROOM_STAY": "Lượt ở",
+    "CONTRACT_TRANSFER": "Yêu cầu chuyển phòng", "INCIDENT": "Sự cố",
+    "ANNOUNCEMENT": "Thông báo", "RESTORE_VERSION": "Khôi phục phiên bản",
+    "REGISTER": "Đăng ký", "ROLE_CHANGE": "Đổi vai trò", "REVIEW": "Xét duyệt",
+    "REJECT": "Từ chối", "CANCEL": "Hủy", "APPROVE": "Phê duyệt",
+    "RESERVE": "Giữ chỗ", "TRANSFER_REQUEST": "Yêu cầu chuyển phòng",
+    "TRANSFER": "Chuyển phòng", "APPROVE_TRANSFER": "Duyệt chuyển phòng",
+    "REJECT_TRANSFER": "Từ chối chuyển phòng", "TERMINATE": "Chấm dứt",
+    "END": "Kết thúc", "CONFIRM_CANCEL": "Xác nhận hủy",
+    "EARLY_CHECKOUT": "Trả phòng sớm", "RECORD_METER": "Ghi chỉ số điện",
+    "RECORD_PAYMENT": "Ghi nhận thanh toán", "ACTIVATE": "Kích hoạt",
+    "SETTLE": "Quyết toán", "RELEASE": "Gỡ hạn chế", "TRANSITION": "Chuyển trạng thái",
+    "CLOSE": "Đóng", "PUBLISH": "Công bố", "ARCHIVE": "Lưu trữ",
+}
+
+API_MESSAGES = {
+    "Invalid email or password": "Email hoặc mật khẩu không đúng.",
+    "Account is inactive or locked": "Tài khoản đã ngừng hoạt động hoặc bị khóa.",
+    "An account with this email already exists": "Email này đã được đăng ký.",
+    "Valid email is required": "Vui lòng nhập email hợp lệ.",
+    "Authentication required": "Vui lòng đăng nhập để tiếp tục.",
+    "Insufficient permissions": "Bạn không có quyền thực hiện thao tác này.",
+    "You do not have permission to access this resource": "Bạn không có quyền truy cập nội dung này.",
+    "Resource conflicts with existing data": "Dữ liệu bị trùng hoặc xung đột với dữ liệu hiện có.",
+    "An unexpected error occurred": "Đã xảy ra lỗi ngoài dự kiến.",
+    "Password must be a string": "Mật khẩu phải là chuỗi ký tự.",
+    "Password must be at least 8 characters long": "Mật khẩu phải có ít nhất 8 ký tự.",
+    "Password must not exceed 128 characters": "Mật khẩu không được vượt quá 128 ký tự.",
+    "student_code, full_name, and cccd are required": "Vui lòng nhập mã sinh viên, họ tên và căn cước công dân.",
+    "student_code already exists": "Mã sinh viên đã tồn tại.",
+    "cccd already exists": "Số căn cước công dân đã tồn tại.",
+    "Student not found": "Không tìm thấy sinh viên.",
+    "Student profile not found": "Không tìm thấy hồ sơ sinh viên.",
+    "Invalid or missing CSRF token": "Phiên làm việc không hợp lệ. Vui lòng tải lại trang.",
+    "Request body must be a JSON object": "Dữ liệu yêu cầu không hợp lệ.",
+    "Resource not found": "Không tìm thấy dữ liệu.",
+    "Bad request": "Yêu cầu không hợp lệ.",
+    "Method not allowed": "Thao tác không được phép.",
+    "Unsupported media type": "Định dạng dữ liệu không được hỗ trợ.",
+    "Unprocessable entity": "Không thể xử lý dữ liệu đã gửi.",
+    "Request could not be processed": "Không thể xử lý yêu cầu.",
+    "Student already has an active application for this period": "Sinh viên đã có đơn đang xử lý cho kỳ này.",
+    "Student has an active registration restriction": "Sinh viên đang bị hạn chế đăng ký.",
+    "Stay period is not open for registration": "Kỳ nội trú chưa mở đăng ký.",
+    "Stay period is not open for approval": "Kỳ nội trú chưa mở xét duyệt.",
+    "Room has no remaining capacity": "Phòng đã hết chỗ.",
+    "Room is inactive, deleted, or under maintenance": "Phòng ngừng hoạt động, đã xóa hoặc đang bảo trì.",
+    "Room is not eligible for the student's gender": "Phòng không phù hợp với giới tính của sinh viên.",
+    "Target room is not eligible for the student's gender": "Phòng muốn chuyển đến không phù hợp với giới tính của sinh viên.",
+    "Target room is not active": "Phòng muốn chuyển đến không hoạt động.",
+    "A transfer request is already pending": "Đã có yêu cầu chuyển phòng đang chờ xử lý.",
+    "Transfer request is no longer pending": "Yêu cầu chuyển phòng không còn ở trạng thái chờ.",
+    "Invoice is already paid": "Hóa đơn đã được thanh toán.",
+    "Invoice is already void": "Hóa đơn đã bị vô hiệu.",
+    "Invoice is not yet overdue": "Hóa đơn chưa quá hạn.",
+    "Cannot void a paid invoice": "Không thể vô hiệu hóa hóa đơn đã thanh toán.",
+    "Cannot delete a paid invoice": "Không thể xóa hóa đơn đã thanh toán.",
+    "Entity is already deleted": "Bản ghi đã bị xóa.",
+    "Entity is not deleted": "Bản ghi chưa bị xóa.",
+    "Zone code already exists": "Mã khu đã tồn tại.",
+    "Floor code already exists in this zone": "Mã tầng đã tồn tại trong khu này.",
+    "Room code already exists on this floor": "Mã phòng đã tồn tại trên tầng này.",
+    "Only active contracts can be checked out": "Chỉ hợp đồng đang hiệu lực mới được trả phòng.",
+    "Only active contracts can be terminated": "Chỉ hợp đồng đang hiệu lực mới được chấm dứt.",
+    "Only active contracts can request a transfer": "Chỉ hợp đồng đang hiệu lực mới được yêu cầu chuyển phòng.",
+    "Only in-review applications can be approved": "Chỉ đơn đang xét duyệt mới được duyệt.",
+    "Only pending applications can enter review": "Chỉ đơn đang chờ mới được đưa vào xét duyệt.",
+    "Only pending or in-review applications can be rejected": "Chỉ đơn đang chờ hoặc đang xét duyệt mới được từ chối.",
+    "Only pending-payment contracts can be cancelled": "Chỉ hợp đồng chờ thanh toán mới được hủy.",
+    "Only pre-approval applications can be cancelled": "Chỉ đơn chưa được duyệt mới được hủy.",
+    "Period dates cannot change after the period opens": "Không thể đổi ngày của kỳ sau khi mở đăng ký.",
+    "Room capacity cannot be below current occupancy": "Sức chứa phòng không được thấp hơn số người đang ở.",
+    "Room contains residents of another gender": "Phòng có người ở thuộc giới tính khác.",
+    "Cannot add a floor to an inactive zone": "Không thể thêm tầng vào khu ngừng hoạt động.",
+    "Cannot add a room to an inactive floor or zone": "Không thể thêm phòng vào tầng hoặc khu ngừng hoạt động.",
+    "Cannot transfer on or after the stay period end": "Không thể chuyển phòng từ ngày kết thúc kỳ nội trú.",
+    "Checkout date cannot be in the future": "Ngày trả phòng không được ở tương lai.",
+    "Checkout date cannot precede the contract start": "Ngày trả phòng không được trước ngày bắt đầu hợp đồng.",
+    "Financial adjustment is already settled": "Khoản điều chỉnh đã được quyết toán.",
+    "Payment event already exists for this invoice": "Đã có ghi nhận thanh toán cho hóa đơn này.",
+    "capacity must be one of 4, 6, or 8": "Sức chứa phải là 4, 6 hoặc 8.",
+    "desired_capacity must be one of 4, 6, or 8": "Sức chứa mong muốn phải là 4, 6 hoặc 8.",
+    "ends_on must be after starts_on": "Ngày kết thúc phải sau ngày bắt đầu.",
+    "period_end must be on or after period_start": "Ngày kết thúc phải từ ngày bắt đầu trở đi.",
+    "end_kwh must be greater than or equal to start_kwh": "Chỉ số điện cuối phải lớn hơn hoặc bằng chỉ số đầu.",
+    "effective_month must be the first day of a month": "Tháng hiệu lực phải là ngày đầu tháng.",
+    "target_room_id must differ from the current room": "Phòng muốn chuyển đến phải khác phòng hiện tại.",
+    "expected_version is required for versioned entities": "Thiếu phiên bản dữ liệu. Vui lòng tải lại trang.",
+    "Application is no longer approved": "Đơn đăng ký không còn ở trạng thái đã duyệt.",
+    "At least one period field is required": "Vui lòng cung cấp ít nhất một thông tin kỳ nội trú.",
+    "Cancellation date must be after the reservation start": "Ngày hủy phải sau ngày bắt đầu giữ chỗ.",
+    "Cancellation requires at least one unpaid initial invoice": "Chỉ có thể hủy khi còn ít nhất một hóa đơn ban đầu chưa thanh toán.",
+    "Cannot approve an application on or after the period end": "Không thể duyệt đơn từ ngày kết thúc kỳ nội trú.",
+    "Cannot change a contract's end date through restore": "Không thể đổi ngày kết thúc hợp đồng bằng cách khôi phục.",
+    "Cannot change a transaction's lifecycle state through restore": "Không thể đổi trạng thái giao dịch bằng cách khôi phục.",
+    "Cannot change period rates after invoices have been issued": "Không thể đổi mức phí của kỳ sau khi đã lập hóa đơn.",
+    "Cannot change the amount of a paid invoice through restore": "Không thể đổi số tiền hóa đơn đã thanh toán bằng cách khôi phục.",
+    "Cannot restore a paid invoice to an unpaid or void state": "Không thể khôi phục hóa đơn đã thanh toán về trạng thái chưa thanh toán hoặc vô hiệu.",
+    "Cannot restore a room above its current capacity": "Không thể khôi phục phòng khi số người vượt sức chứa hiện tại.",
+    "Cannot restore entity due to unique key conflict": "Không thể khôi phục vì dữ liệu bị trùng.",
+    "Cannot restore entity while parent record is deleted": "Không thể khôi phục khi bản ghi cấp trên đã bị xóa.",
+    "Cannot restrict residents for a paid invoice": "Không thể hạn chế đăng ký vì hóa đơn đã thanh toán.",
+    "Cannot restrict residents for a void invoice": "Không thể hạn chế đăng ký vì hóa đơn đã vô hiệu.",
+    "Cannot record payment for a void invoice": "Không thể ghi nhận thanh toán cho hóa đơn đã vô hiệu.",
+    "Checkout date must be after the active stay start": "Ngày trả phòng phải sau ngày bắt đầu lượt ở hiện tại.",
+    "Closing meter cannot be lower than the latest meter reading": "Chỉ số điện cuối không được thấp hơn chỉ số gần nhất.",
+    "Contract has an invalid stay-period duration": "Thời gian kỳ nội trú của hợp đồng không hợp lệ.",
+    "Contract has no matching active room assignment": "Hợp đồng không có phân phòng đang hiệu lực phù hợp.",
+    "Contract has no occupied room assignment": "Hợp đồng không có phòng đang ở.",
+    "Contract has no reservation to release": "Hợp đồng không có chỗ giữ cần giải phóng.",
+    "Contract no longer matches the transfer request": "Hợp đồng không còn khớp với yêu cầu chuyển phòng.",
+    "Electricity invoices must belong to a room": "Hóa đơn tiền điện phải gắn với một phòng.",
+    "Electricity meter reading already exists for this room and month": "Đã có chỉ số điện cho phòng và tháng này.",
+    "Exactly one of student_id or room_id must be provided": "Vui lòng chọn sinh viên hoặc phòng, không chọn cả hai.",
+    "Expired contracts can only end on or after the period end": "Hợp đồng hết hạn chỉ được kết thúc từ ngày cuối kỳ.",
+    "Gender designation conflicts with current room residents": "Giới tính chỉ định không phù hợp với người đang ở.",
+    "Incident is already CLOSED": "Sự cố đã được đóng.",
+    "Incident is CLOSED and terminal; cannot reopen": "Sự cố đã đóng và không thể mở lại.",
+    "Invalid stay-period status transition": "Không thể chuyển kỳ nội trú sang trạng thái này.",
+    "Invoice amount must be positive to record payment": "Số tiền hóa đơn phải lớn hơn 0 để ghi nhận thanh toán.",
+    "Invoice is not linked to a contract for adjustment": "Hóa đơn không gắn với hợp đồng để điều chỉnh.",
+    "New electricity tariffs must take effect next month or later": "Đơn giá điện mới phải có hiệu lực từ tháng sau trở đi.",
+    "No effective electricity tariff found for this period and month": "Không có đơn giá điện có hiệu lực cho kỳ và tháng này.",
+    "Non-electricity invoices must belong to a student": "Hóa đơn không phải tiền điện phải gắn với sinh viên.",
+    "Only electricity invoices trigger room registration restrictions": "Chỉ hóa đơn tiền điện mới áp dụng hạn chế đăng ký theo phòng.",
+    "Restrictions can only be released after the invoice is paid": "Chỉ có thể gỡ hạn chế sau khi hóa đơn được thanh toán.",
+    "Room allocation is available only before approval": "Chỉ có thể phân phòng trước khi duyệt đơn.",
+    "Room and water rates are fixed after the period opens": "Giá phòng và phí nước không thể thay đổi sau khi kỳ mở.",
+    "Stay period has not ended": "Kỳ nội trú chưa kết thúc.",
+    "Termination date must be after the active stay start": "Ngày chấm dứt phải sau ngày bắt đầu lượt ở hiện tại.",
+    "Transfer effective date must follow the current stay start": "Ngày chuyển phòng phải sau ngày bắt đầu lượt ở hiện tại.",
+    "Unpaid cancellation is actionable only after seven days": "Chỉ có thể xác nhận hủy chưa thanh toán sau bảy ngày.",
+    "Use contract termination to confirm checkout at period end": "Hãy chấm dứt hợp đồng để xác nhận trả phòng vào cuối kỳ.",
+    "Violation effective date must be current or before the period end": "Ngày hiệu lực vi phạm phải phù hợp với ngày hiện tại hoặc trước khi kết thúc kỳ.",
+    "You do not have permission to close this incident": "Bạn không có quyền đóng sự cố này.",
+    "You do not have permission to view this incident": "Bạn không có quyền xem sự cố này.",
+    "Archived announcements cannot be republished": "Không thể công bố lại thông báo đã lưu trữ.",
+    "Administrator cannot change their own role": "Quản trị viên không thể thay đổi vai trò của chính mình.",
+    "A tariff already exists for this period and month": "Đã có đơn giá điện cho kỳ và tháng này.",
+    "from must be on or before to": "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.",
+    "page and page_size must be integers": "Số trang và kích thước trang phải là số nguyên.",
+    "page must be positive and page_size must be between 1 and 100": "Số trang phải lớn hơn 0 và kích thước trang phải từ 1 đến 100.",
+    "reason is required for facility changes": "Vui lòng nhập lý do thay đổi cơ sở vật chất.",
+    "reason is required for period changes": "Vui lòng nhập lý do thay đổi kỳ nội trú.",
+    "sort_order must be 'asc' or 'desc'": "Thứ tự sắp xếp phải là 'asc' hoặc 'desc'.",
+    "kind must be CHARGE or REFUND": "Loại điều chỉnh phải là thu thêm hoặc hoàn tiền.",
+    "termination_type must be EXPIRED or VIOLATION": "Loại chấm dứt phải là hết hạn hoặc vi phạm.",
+    "status must be ACTIVE or INACTIVE": "Trạng thái phải là hoạt động hoặc ngừng hoạt động.",
+    "status must be DRAFT, OPEN, or CLOSED": "Trạng thái phải là bản nháp, đang mở hoặc đã đóng.",
+    "operational_status must be ACTIVE, MAINTENANCE, or INACTIVE": "Trạng thái vận hành phải là hoạt động, bảo trì hoặc ngừng hoạt động.",
+    "Unsupported application status": "Trạng thái đơn đăng ký không được hỗ trợ.",
+    "Unsupported contract status": "Trạng thái hợp đồng không được hỗ trợ.",
+    "Unsupported transfer status": "Trạng thái chuyển phòng không được hỗ trợ.",
+    "Invalid user_id format": "Định dạng mã tài khoản không hợp lệ.",
+    "Email must be a string": "Email phải là chuỗi ký tự.",
+    "Role must be a string": "Vai trò phải là chuỗi ký tự.",
+    "name must be a non-empty string of at most 100 characters": "Tên không được để trống và không được vượt quá 100 ký tự.",
+    "due_at must be an ISO datetime with timezone": "Hạn thanh toán phải là ngày giờ ISO có múi giờ.",
+    "Version conflict: resource was modified by another request": "Dữ liệu đã được thay đổi bởi một yêu cầu khác.",
+}
+
+FIELD_LABELS = {
+    "email": "Email", "password": "Mật khẩu", "student_code": "Mã sinh viên",
+    "full_name": "Họ và tên", "cccd": "Căn cước công dân", "date_of_birth": "Ngày sinh",
+    "gender": "Giới tính", "phone_number": "Số điện thoại", "address": "Địa chỉ",
+    "faculty": "Khoa", "class_name": "Lớp", "academic_year": "Khóa học",
+    "reason": "Lý do", "amount": "Số tiền", "name": "Tên", "title": "Tiêu đề",
+    "body": "Nội dung", "description": "Mô tả", "due_at": "Hạn thanh toán",
+    "user_id": "Tài khoản", "student_id": "Sinh viên", "room_id": "Phòng",
+    "target_room_id": "Phòng muốn chuyển đến", "contract_id": "Hợp đồng",
+    "stay_period_id": "Kỳ nội trú", "desired_capacity": "Sức chứa mong muốn",
+    "capacity": "Sức chứa", "starts_on": "Ngày bắt đầu", "ends_on": "Ngày kết thúc",
+    "period_start": "Ngày bắt đầu", "period_end": "Ngày kết thúc",
+    "paid_at": "Ngày thanh toán", "effective_on": "Ngày hiệu lực",
+    "effective_month": "Tháng hiệu lực", "unit_price": "Đơn giá",
+    "start_kwh": "Chỉ số điện đầu", "end_kwh": "Chỉ số điện cuối",
+    "expected_version": "Phiên bản", "version_no": "Số phiên bản",
+    "code": "Mã", "status": "Trạng thái", "type": "Loại", "kind": "Loại điều chỉnh",
+    "profile": "Hồ sơ", "operational_status": "Trạng thái vận hành",
+    "termination_type": "Loại chấm dứt", "room_total_price": "Giá phòng",
+    "water_fee_per_student": "Phí nước mỗi sinh viên", "closing_meter_kwh": "Chỉ số điện cuối",
+    "max_capacity": "Sức chứa tối đa", "page": "Số trang", "page_size": "Kích thước trang",
+    "from": "Ngày bắt đầu", "to": "Ngày kết thúc",
+    "entity_id": "Mã đối tượng", "application_expected_version": "Phiên bản đơn đăng ký",
+    "gender_designation": "Giới tính chỉ định", "rejection_reason": "Lý do từ chối",
+}
+
+NOT_FOUND_LABELS = {
+    "User": "tài khoản", "Application": "đơn đăng ký", "Contract": "hợp đồng",
+    "Invoice": "hóa đơn", "Room": "phòng", "Target room": "phòng muốn chuyển đến",
+    "Current room": "phòng hiện tại", "Floor": "tầng", "Zone": "khu",
+    "Stay period": "kỳ nội trú", "Incident": "sự cố", "Announcement": "thông báo",
+    "Published announcement": "thông báo đã công bố", "Transfer request": "yêu cầu chuyển phòng",
+    "Version snapshot": "phiên bản", "Room hierarchy": "thông tin khu, tầng, phòng",
+    "Financial adjustment": "khoản điều chỉnh tài chính",
+    "STUDENT": "sinh viên", "ROOM": "phòng", "APPLICATION": "đơn đăng ký",
+    "CONTRACT": "hợp đồng", "INVOICE": "hóa đơn",
+}
+
+
+def api_message(message: str) -> str:
+    if message in API_MESSAGES:
+        return API_MESSAGES[message]
+    integer_error = re.fullmatch(r"invalid literal for int\(\) with base (\d+): (.+)", message)
+    if integer_error:
+        return f"Không thể chuyển {integer_error.group(2)} thành số nguyên (cơ số {integer_error.group(1)})."
+    float_error = re.fullmatch(r"could not convert string to float: (.+)", message)
+    if float_error:
+        return f"Không thể chuyển {float_error.group(1)} thành số thực."
+    for name, label in NOT_FOUND_LABELS.items():
+        if message == f"{name} not found":
+            return f"Không tìm thấy {label}."
+    version = re.fullmatch(r"Expected version (\d+), but current version is (\d+|None)", message)
+    if version:
+        current = version.group(2) if version.group(2) != "None" else "chưa có"
+        return f"Phiên bản yêu cầu là {version.group(1)}, nhưng phiên bản hiện tại là {current}."
+    unknown_fields = re.fullmatch(r"Unknown field\(s\): (.+)", message)
+    if unknown_fields:
+        return f"Trường dữ liệu không được hỗ trợ: {unknown_fields.group(1)}."
+    for prefix, translation in (
+        ("Missing required field(s): ", "Thiếu trường bắt buộc: "),
+        ("Cannot edit restricted fields: ", "Không thể chỉnh sửa các trường bị hạn chế: "),
+        ("Unsupported sort_by field: ", "Trường sắp xếp không được hỗ trợ: "),
+        ("Unsupported invoice type: ", "Loại hóa đơn không được hỗ trợ: "),
+        ("Unsupported assignable role: ", "Vai trò không thể được gán: "),
+        ("Unsupported history entity type: ", "Loại đối tượng lịch sử không được hỗ trợ: "),
+        ("Unsupported snapshot entity_type: ", "Loại đối tượng phiên bản không được hỗ trợ: "),
+        ("Unsupported trash entity type: ", "Loại đối tượng trong thùng rác không được hỗ trợ: "),
+    ):
+        if message.startswith(prefix) and message[len(prefix):]:
+            return translation + message[len(prefix):]
+    transition = re.fullmatch(r"Invalid transition from (\w+) to (\w+)", message)
+    if transition:
+        return f"Không thể chuyển trạng thái từ {display_value(transition.group(1))} sang {display_value(transition.group(2))}."
+    match = re.fullmatch(
+        r"(\w+) (is required|must be at most (\d+) characters|must not exceed (\d+)|"
+        r"must be at least (\d+)|must be a valid ISO date(?: \(YYYY-MM-DD\))?|"
+        r"must be an ISO date(?: string)?|must be an ISO datetime|must be a string|"
+        r"must be a non-empty string|must be an object|must be an integer|"
+        r"must be a non-negative integer|must be positive|cannot be negative|"
+        r"must be a valid UUID|must be a decimal number|must be a non-negative amount|"
+        r"must be a non-negative amount within Numeric\(12, 2\)|must have at most two decimal places)",
+        message,
+    )
+    if match:
+        label = FIELD_LABELS.get(match.group(1), match.group(1))
+        if match.group(2) == "is required":
+            return f"Vui lòng nhập {label.lower() if match.group(1) in FIELD_LABELS else label}."
+        if match.group(3):
+            return f"{label} không được vượt quá {match.group(3)} ký tự."
+        if match.group(4):
+            return f"{label} không được vượt quá {match.group(4)}."
+        if match.group(5):
+            return f"{label} phải từ {match.group(5)} trở lên."
+        rules = {
+            "must be a string": "phải là văn bản",
+            "must be a non-empty string": "phải là văn bản không rỗng",
+            "must be an object": "phải là đối tượng",
+            "must be an integer": "phải là số nguyên",
+            "must be a non-negative integer": "phải là số nguyên không âm",
+            "must be positive": "phải lớn hơn 0",
+            "cannot be negative": "không được âm",
+            "must be a valid UUID": "phải là UUID hợp lệ",
+            "must be a valid ISO date": "phải là ngày ISO hợp lệ",
+            "must be a valid ISO date (YYYY-MM-DD)": "phải là ngày ISO hợp lệ (YYYY-MM-DD)",
+            "must be an ISO date": "phải là ngày ISO hợp lệ",
+            "must be an ISO date string": "phải là chuỗi ngày ISO hợp lệ",
+            "must be an ISO datetime": "phải là ngày giờ ISO hợp lệ",
+            "must be a decimal number": "phải là số thập phân",
+            "must be a non-negative amount": "phải là số tiền không âm",
+            "must be a non-negative amount within Numeric(12, 2)": "phải là số tiền không âm trong giới hạn Numeric(12, 2)",
+            "must have at most two decimal places": "chỉ được có tối đa hai chữ số thập phân",
+        }
+        return f"{label} {rules[match.group(2)]}."
+    choices = re.fullmatch(r"(\w+) must be one of ([A-Z_, ]+)", message)
+    if choices:
+        label = FIELD_LABELS.get(choices.group(1), choices.group(1))
+        values = ", ".join(display_value(value.strip()) for value in choices.group(2).split(","))
+        return f"{label} phải là một trong các giá trị: {values}."
+    return message
+
+
+def display_value(value: object) -> str:
+    if value is None:
+        return ""
+    text = str(value)
+    return DISPLAY_VALUES.get(text, text)
 
 
 class ApiError(RuntimeError):
@@ -66,7 +390,7 @@ class ApiClient:
             message = api_error.get("message") if isinstance(api_error, dict) else None
             code = api_error.get("code") if isinstance(api_error, dict) else None
             raise ApiError(
-                message or f"Yêu cầu thất bại ({error.code}).",
+                api_message(message) if isinstance(message, str) and message else f"Yêu cầu thất bại ({error.code}).",
                 status_code=error.code,
                 code=code,
             ) from error
@@ -92,21 +416,83 @@ def protect_page() -> bool:
     return False
 
 
-def load_list(api: ApiClient, path: str) -> list[dict]:
-    items = []
-    page = 1
+def load_page_data(api: ApiClient, path: str, page: int, page_size: int = 15) -> tuple[dict, int]:
+    separator = "&" if "?" in path else "?"
     while True:
-        separator = "&" if "?" in path else "?"
-        data = api.request(f"{path}{separator}{urlencode({'page': page, 'page_size': 100})}")
-        batch, total = data.get("items"), data.get("total")
-        if not isinstance(batch, list) or not isinstance(total, int) or total < 0:
+        data = api.request(f"{path}{separator}{urlencode({'page': page, 'page_size': page_size})}")
+        if not isinstance(data, dict):
             raise RuntimeError("Dữ liệu danh sách không hợp lệ.")
-        if not batch and len(items) < total:
-            raise RuntimeError("Không thể tải đầy đủ danh sách.")
-        items.extend(batch)
-        if len(items) >= total:
-            return items
-        page += 1
+        items = data.get("items")
+        total = data.get("total")
+        if (
+            not isinstance(items, list)
+            or any(not isinstance(item, dict) for item in items)
+            or not isinstance(total, int)
+            or isinstance(total, bool)
+            or total < 0
+        ):
+            raise RuntimeError("Dữ liệu danh sách không hợp lệ.")
+        last_page = max(1, (total + page_size - 1) // page_size)
+        if page <= last_page:
+            return data, page
+        page = last_page
+
+
+def load_page(api: ApiClient, path: str, page: int, page_size: int = 15) -> tuple[list[dict], int, int]:
+    data, page = load_page_data(api, path, page, page_size)
+    return data["items"], page, data["total"]
+
+
+def pagination_controls(on_page, *, page_size: int = 15):
+    state = {"page": 1}
+    with ui.row().classes("w-full items-center"):
+        previous = ui.button("Trước", on_click=lambda: on_page(state["page"] - 1)).props("outline no-caps")
+        summary = ui.label()
+        following = ui.button("Tiếp", on_click=lambda: on_page(state["page"] + 1)).props("outline no-caps")
+
+    def update(page: int, total: int) -> None:
+        state["page"] = page
+        pages = max(1, (total + page_size - 1) // page_size)
+        summary.text = f"Trang {page} / {pages} · {total} bản ghi"
+        previous.set_enabled(page > 1)
+        following.set_enabled(page < pages)
+
+    update(1, 0)
+    return update
+
+
+def remote_select(field: dict):
+    search = None
+    if field.get("searchable"):
+        search = ui.input("Tìm kiếm").props("outlined").classes("w-full")
+    control = ui.select({}, label=field["label"], value=field.get("value")).props("outlined").classes("w-full")
+    if field.get("clearable"):
+        control.props("clearable")
+
+    def load_options(page: int = 1) -> None:
+        path = field["path"]
+        if search and (search.value or "").strip():
+            path += f"?{urlencode({'search': search.value.strip()})}"
+        try:
+            items, page, total = load_page(get_api(), path, page)
+            options = {
+                item[field.get("id_field", "id")]: field["format"](item)
+                for item in items
+                if item.get(field.get("id_field", "id"))
+            }
+            if control.value and control.value in control.options:
+                options.setdefault(control.value, control.options[control.value])
+            control.options = options
+            control.update()
+            update_options_pagination(page, total)
+        except (RuntimeError, KeyError) as error:
+            notify_error(error)
+
+    if search:
+        ui.button("Tìm kiếm", icon="search", on_click=lambda: load_options()).props("flat no-caps")
+    update_options_pagination = pagination_controls(load_options)
+    load_options()
+    return control
 
 
 def open_form_dialog(
@@ -121,7 +507,9 @@ def open_form_dialog(
     with dialog, ui.card().classes("nice-card w-full q-pa-lg").style("max-width: 38rem"):
         ui.label(title).classes("nice-title text-xl")
         for field in fields:
-            if field.get("kind") == "select":
+            if field.get("kind") == "remote_select":
+                control = remote_select(field)
+            elif field.get("kind") == "select":
                 control = ui.select(
                     field["options"],
                     label=field["label"],
@@ -168,13 +556,15 @@ def notify_error(error: Exception) -> None:
     if isinstance(error, ApiError) and error.status_code == 409:
         dialog = ui.dialog()
         with dialog, ui.card().classes("nice-card q-pa-lg"):
-            ui.label("Dữ liệu đã thay đổi sau khi tải. Tải lại rồi kiểm tra trước khi thử lại.")
+            ui.label(str(error))
+            ui.label("Hãy kiểm tra dữ liệu hoặc tải lại trước khi thử lại.")
             with ui.row().classes("w-full justify-end q-mt-md"):
                 ui.button("Đóng", on_click=dialog.close).props("flat no-caps")
                 ui.button("Tải lại", on_click=ui.navigate.reload).props("unelevated no-caps")
         dialog.open()
         return
-    ui.notify(str(error), type="negative")
+    message = api_message(str(error)) if isinstance(error, ValueError) else str(error)
+    ui.notify(message, type="negative")
 
 
 def crud_table(rows: list[dict], columns: list[dict], on_edit, on_delete):
@@ -184,6 +574,12 @@ def crud_table(rows: list[dict], columns: list[dict], on_edit, on_delete):
         row_key="id",
         pagination={"rowsPerPage": 15},
     ).props('flat no-data-label="Không có dữ liệu"').classes("nice-card w-full")
+    for column in columns:
+        if column["field"] in {"status", "gender_designation", "availability_status"}:
+            table.add_slot(
+                f'body-cell-{column["name"]}',
+                f'<q-td :props="props">{{{{ ({json.dumps(DISPLAY_VALUES, ensure_ascii=False)})[props.value] ?? props.value }}}}</q-td>',
+            )
     table.add_slot(
         "body-cell-actions",
         r"""
@@ -461,7 +857,7 @@ def register_page() -> None:
             ).classes("w-full")
 
 
-@ui.page("/dashboard", title="Dashboard - Ký túc xá")
+@ui.page("/dashboard", title="Tổng quan - Ký túc xá")
 def dashboard_page() -> None:
     if not protect_page():
         return
@@ -486,16 +882,14 @@ def dashboard_page() -> None:
                 with ui.element("div").classes("nice-stat-grid"):
                     for label, path, special_path in metrics:
                         if special_path:
-                            count = len(get_api().request(special_path).get("items", []))
+                            _, _, count = load_page(get_api(), special_path, 1, page_size=1)
                         else:
-                            count = len(load_list(get_api(), path))
+                            _, _, count = load_page(get_api(), path, 1, page_size=1)
                         metric_card(label, str(count))
                 return
             with ui.row().classes("w-full items-end q-mb-md"):
                 date_from = ui.input("Tổng thu từ ngày").props("outlined type=date").classes("w-full")
                 date_to = ui.input("Đến ngày").props("outlined type=date").classes("w-full")
-                summary_area = ui.column().classes("w-full")
-
                 def load_summary() -> None:
                     summary_area.clear()
                     params = {}
@@ -529,11 +923,12 @@ def dashboard_page() -> None:
                             for status, bucket in result.get("payment_status", {}).items():
                                 if isinstance(bucket, dict):
                                     ui.label(
-                                        f'{status}: {bucket.get("count", 0)} hóa đơn · '
+                                        f'{display_value(status)}: {bucket.get("count", 0)} hóa đơn · '
                                         f'{bucket.get("amount", 0)}'
                                     ).classes("q-mt-sm")
 
                 ui.button("Áp dụng ngày", icon="filter_alt", on_click=load_summary).props("outline no-caps")
+                summary_area = ui.column().classes("w-full")
                 load_summary()
         except (RuntimeError, KeyError, TypeError, ValueError) as error:
             ui.label(f"Không thể tải tổng quan: {error}").classes("text-red-7")
@@ -546,6 +941,7 @@ def students_page() -> None:
     shell("Quản lý sinh viên")
     with ui.element("div").classes("nice-page"):
         page_size = 15
+        actions_area = ui.row().classes("w-full items-center")
         search = ui.input("Tìm theo tên hoặc mã", placeholder="Nhập từ khóa").props("outlined").classes("w-full")
         table = ui.table(
             columns=[
@@ -708,17 +1104,6 @@ def students_page() -> None:
             if current_user().get("role") != "ADMIN":
                 ui.notify("Chỉ quản trị viên được thay đổi vai trò.", type="negative")
                 return
-            try:
-                records = load_list(get_api(), "/students")
-            except RuntimeError as error:
-                ui.notify(str(error), type="negative")
-                return
-            accounts = {
-                item["user_id"]: f'{item.get("student_code", "")} – {item.get("full_name", "")}'
-                for item in records
-                if item.get("user_id")
-            }
-
             def submit(values: dict) -> None:
                 user_id = values.pop("user_id")
                 reason = values.pop("reason")
@@ -733,7 +1118,11 @@ def students_page() -> None:
             open_form_dialog(
                 "Quản lý vai trò tài khoản",
                 [
-                    {"name": "user_id", "label": "Sinh viên", "kind": "select", "options": accounts},
+                    {
+                        "name": "user_id", "label": "Sinh viên", "kind": "remote_select",
+                        "path": "/students", "id_field": "user_id", "searchable": True,
+                        "format": lambda item: f'{item.get("student_code", "")} – {item.get("full_name", "")}',
+                    },
                     {
                         "name": "role",
                         "label": "Vai trò mới",
@@ -751,19 +1140,16 @@ def students_page() -> None:
         def next_page() -> None:
             load_students(page_state["page"] + 1)
 
-        ui.button(
-            "Tìm kiếm", icon="search", on_click=lambda: load_students(1)
-        ).props("unelevated no-caps").classes("q-mt-sm")
         with ui.row().classes("items-center q-mt-sm"):
             previous_button = ui.button("Trước", on_click=previous_page).props("outline no-caps")
             page_summary = ui.label().classes("nice-muted")
             next_button = ui.button("Tiếp", on_click=next_page).props("outline no-caps")
-        if current_user().get("role") in {"ADMIN", "MANAGER"}:
-            ui.button("Thêm sinh viên", icon="add", on_click=create_student).props("unelevated no-caps").classes("q-mt-md")
-        if current_user().get("role") == "ADMIN":
-            ui.button("Quản lý vai trò", icon="manage_accounts", on_click=manage_roles).props(
-                "outline no-caps"
-            ).classes("q-mt-md")
+        with actions_area:
+            ui.button("Tìm kiếm", icon="search", on_click=lambda: load_students(1)).props("outline no-caps")
+            if current_user().get("role") in {"ADMIN", "MANAGER"}:
+                ui.button("Thêm sinh viên", icon="add", on_click=create_student).props("unelevated no-caps")
+            if current_user().get("role") == "ADMIN":
+                ui.button("Quản lý vai trò", icon="manage_accounts", on_click=manage_roles).props("outline no-caps")
         previous_button.disable()
         next_button.disable()
         table.on("edit", lambda event: edit_student(event.args))
@@ -772,7 +1158,7 @@ def students_page() -> None:
 
 
 @ui.page("/applications", title="Đơn đăng ký - Ký túc xá")
-def applications_page() -> None:
+def applications_page(app_page: int = 1) -> None:
     if not protect_page():
         return
     shell("Đơn đăng ký nội trú")
@@ -780,25 +1166,15 @@ def applications_page() -> None:
         role = current_user().get("role")
         try:
             api = get_api()
-            applications = load_list(api, "/applications")
             if role == "STUDENT":
-                periods = load_list(api, "/periods/registration-open")
-                restrictions = api.request("/restrictions?status=ACTIVE").get("items", [])
-                active_periods = {
-                    item.get("stay_period_id")
-                    for item in applications
-                    if item.get("status") in {"PENDING", "UNDER_REVIEW", "APPROVED"}
-                }
-                available_periods = {
-                    item["id"]: f'{item.get("name", "")} ({item.get("starts_on", "")} – {item.get("ends_on", "")})'
-                    for item in periods
-                    if item.get("id") not in active_periods
-                }
-                restricted = bool(restrictions)
+                applications, app_page, app_total = load_page(api, "/applications", max(1, app_page))
+                _, _, available_total = load_page(api, "/periods/registration-open?eligible=true", 1, page_size=1)
+                _, _, restriction_total = load_page(api, "/restrictions?status=ACTIVE", 1, page_size=1)
+                restricted = restriction_total > 0
                 ui.label("Gửi đơn nội trú").classes("nice-title text-xl")
                 if restricted:
                     ui.label("Tài khoản đang bị hạn chế đăng ký do công nợ.").classes("text-red-7")
-                elif not available_periods:
+                elif not available_total:
                     ui.label("Hiện không có kỳ đủ điều kiện đăng ký.").classes("nice-muted")
                 else:
                     def submit_application(values: dict) -> None:
@@ -813,8 +1189,12 @@ def applications_page() -> None:
                             {
                                 "name": "stay_period_id",
                                 "label": "Kỳ nội trú",
-                                "kind": "select",
-                                "options": available_periods,
+                                "kind": "remote_select",
+                                "path": "/periods/registration-open?eligible=true",
+                                "format": lambda item: (
+                                    f'{item.get("name", "")} '
+                                    f'({item.get("starts_on", "")} – {item.get("ends_on", "")})'
+                                ),
                             },
                             {
                                 "name": "desired_capacity",
@@ -831,12 +1211,11 @@ def applications_page() -> None:
                 ui.label("Đơn của bạn").classes("nice-title text-xl q-mt-lg")
                 if not applications:
                     ui.label("Chưa có đơn đăng ký.").classes("nice-muted")
-                period_names = {item["id"]: item.get("name", "") for item in periods}
                 for application in applications:
                     with ui.card().classes("nice-card w-full q-mb-sm"):
-                        ui.label(period_names.get(application.get("stay_period_id"), "Kỳ nội trú")).classes("nice-title")
+                        ui.label(application.get("stay_period_name") or "Kỳ nội trú").classes("nice-title")
                         ui.label(
-                            f'{application.get("status", "")} · Nguyện vọng: '
+                            f'{display_value(application.get("status", ""))} · Nguyện vọng: '
                             f'{application.get("desired_capacity", "")} người'
                         )
                         if application.get("rejection_reason"):
@@ -855,6 +1234,10 @@ def applications_page() -> None:
                                     ui.notify(str(error), type="negative")
 
                             ui.button("Hủy đơn", icon="cancel", on_click=cancel).props("outline no-caps")
+                update_application_pagination = pagination_controls(
+                    lambda page: ui.navigate.to(f"/applications?{urlencode({'app_page': page})}")
+                )
+                update_application_pagination(app_page, app_total)
                 return
 
             filter_status = ui.select(
@@ -869,14 +1252,21 @@ def applications_page() -> None:
                 label="Lọc trạng thái",
                 value="",
             ).props("outlined").classes("w-full")
+            actions_area = ui.row().classes("w-full items-center")
             application_area = ui.column().classes("w-full")
 
-            def load_manager_applications() -> None:
+            def load_manager_applications(page: int = 1) -> None:
                 application_area.clear()
                 path = "/applications"
                 if filter_status.value:
                     path += f'?{urlencode({"status": filter_status.value})}'
-                items = load_list(get_api(), path)
+                try:
+                    items, page, total = load_page(get_api(), path, page)
+                    update_application_pagination(page, total)
+                except RuntimeError as error:
+                    with application_area:
+                        ui.label(f"Không thể tải đơn đăng ký: {error}").classes("text-red-7")
+                    return
                 if not items:
                     with application_area:
                         ui.label("Không có đơn phù hợp.").classes("nice-muted")
@@ -884,14 +1274,12 @@ def applications_page() -> None:
                 for application in items:
                     with application_area:
                         with ui.card().classes("nice-card w-full q-mb-md"):
-                            ui.label(f'Đơn {application.get("id", "")} · {application.get("status", "")}').classes("nice-title")
+                            ui.label(f'Đơn {application.get("id", "")} · {display_value(application.get("status", ""))}').classes("nice-title")
                             ui.label(f'Nguyện vọng sức chứa: {application.get("desired_capacity", "—")} người')
-                            student = get_api().request(
-                                f'/students/{application["student_id"]}'
-                            ).get("student", {})
+                            student = application.get("student") or {}
                             ui.label(
                                 f'Sinh viên: {student.get("student_code", "")} – '
-                                f'{student.get("full_name", "")} · {student.get("gender", "")}'
+                                f'{student.get("full_name", "")} · {display_value(student.get("gender", ""))}'
                             )
 
                             def mutate(action: str, reason: str, extra: dict | None = None, item: dict = application) -> None:
@@ -924,52 +1312,50 @@ def applications_page() -> None:
                                 ui.button("Từ chối", icon="block", on_click=reject).props("flat color=negative no-caps")
 
                             if application.get("status") == "UNDER_REVIEW":
-                                options = get_api().request(
-                                    f'/applications/{application["id"]}/room-options'
-                                ).get("items", [])
-                                if not options:
-                                    ui.label("Không có phòng phù hợp; có thể từ chối kèm lý do.").classes("nice-muted")
-                                else:
-                                    room_choices = {
-                                        room["id"]: (
-                                            f'{room.get("zone_code", "")} / {room.get("floor_code", "")} / '
-                                            f'{room.get("code", "")} · {room.get("occupancy", 0)}/'
-                                            f'{room.get("capacity", 0)} · {room.get("effective_gender_designation") or "Không giới hạn"}'
+                                def approve(item: dict = application) -> None:
+                                    fields = [
+                                        {
+                                            "name": "room_id", "label": "Phòng đủ điều kiện",
+                                            "kind": "remote_select",
+                                            "path": f'/applications/{item["id"]}/room-options',
+                                            "format": lambda room: (
+                                                f'{room.get("zone_code", "")} / {room.get("floor_code", "")} / '
+                                                f'{room.get("code", "")} · {room.get("occupancy", 0)}/'
+                                                f'{room.get("capacity", 0)} · '
+                                                f'{display_value(room.get("effective_gender_designation")) or "Không giới hạn"}'
+                                            ),
+                                        },
+                                        {"name": "due_at", "label": "Hạn thanh toán", "input_type": "datetime-local"},
+                                        {"name": "reason", "label": "Lý do duyệt", "kind": "textarea"},
+                                    ]
+
+                                    def submit(values: dict) -> None:
+                                        mutate(
+                                            "approve",
+                                            values["reason"],
+                                            {
+                                                "room_id": values["room_id"],
+                                                "due_at": datetime_to_utc(values["due_at"]),
+                                            },
+                                            item,
                                         )
-                                        for room in options
-                                    }
-                                    def approve(item: dict = application, choices: dict = room_choices) -> None:
-                                        fields = [
-                                            {"name": "room_id", "label": "Phòng đủ điều kiện", "kind": "select", "options": choices},
-                                            {"name": "due_at", "label": "Hạn thanh toán", "input_type": "datetime-local"},
-                                            {"name": "reason", "label": "Lý do duyệt", "kind": "textarea"},
-                                        ]
 
-                                        def submit(values: dict) -> None:
-                                            mutate(
-                                                "approve",
-                                                values["reason"],
-                                                {
-                                                    "room_id": values["room_id"],
-                                                    "due_at": datetime_to_utc(values["due_at"]),
-                                                },
-                                                item,
-                                            )
+                                    open_form_dialog("Duyệt và phân phòng", fields, submit, submit_label="Duyệt")
 
-                                        open_form_dialog("Duyệt và phân phòng", fields, submit, submit_label="Duyệt")
+                                ui.button("Duyệt và chọn phòng", icon="check", on_click=approve).props(
+                                    "unelevated no-caps"
+                                )
 
-                                    ui.button("Duyệt và chọn phòng", icon="check", on_click=approve).props(
-                                        "unelevated no-caps"
-                                    )
-
-            ui.button("Lọc", icon="filter_alt", on_click=load_manager_applications).props("outline no-caps")
+            with actions_area:
+                ui.button("Lọc", icon="filter_alt", on_click=lambda: load_manager_applications()).props("outline no-caps")
+            update_application_pagination = pagination_controls(load_manager_applications)
             load_manager_applications()
         except (RuntimeError, KeyError, TypeError) as error:
             ui.notify(f"Không thể tải đơn đăng ký: {error}", type="negative")
 
 
 @ui.page("/contracts", title="Hợp đồng - Ký túc xá")
-def contracts_page() -> None:
+def contracts_page(contract_page: int = 1, transfer_page: int = 1) -> None:
     if not protect_page():
         return
     shell("Hợp đồng")
@@ -977,7 +1363,13 @@ def contracts_page() -> None:
         try:
             api = get_api()
             role = current_user().get("role")
-            contracts = load_list(api, "/contracts")
+            contracts, contract_page, contract_total = load_page(api, "/contracts", max(1, contract_page))
+
+            def go_to_page(*, contracts_number: int, transfers_number: int) -> None:
+                ui.navigate.to(
+                    f"/contracts?{urlencode({'contract_page': contracts_number, 'transfer_page': transfers_number})}"
+                )
+
             if role == "STUDENT":
                 if not contracts:
                     ui.label("Chưa có hợp đồng.").classes("nice-muted")
@@ -985,7 +1377,7 @@ def contracts_page() -> None:
                     with ui.card().classes("nice-card w-full q-mb-md"):
                         room = contract.get("room") or {}
                         ui.label(f'Hợp đồng {contract.get("id", "")}').classes("nice-title text-lg")
-                        ui.label(f'Trạng thái: {contract.get("status", "")}')
+                        ui.label(f'Trạng thái: {display_value(contract.get("status", ""))}')
                         ui.label(
                             f'Phòng: {room.get("zone", "")} / {room.get("floor", "")} / '
                             f'{room.get("code", contract.get("current_room_id", ""))}'
@@ -998,21 +1390,7 @@ def contracts_page() -> None:
                         if contract.get("has_pending_transfer"):
                             ui.label("Yêu cầu chuyển phòng đang chờ xét duyệt.").classes("nice-muted")
                             continue
-                        options = api.request(
-                            f'/contracts/{contract["id"]}/transfer-room-options'
-                        ).get("items", [])
-                        if not options:
-                            ui.label("Hiện không có phòng phù hợp để yêu cầu chuyển.").classes("nice-muted")
-                            continue
-                        room_choices = {
-                            item["id"]: (
-                                f'{item.get("zone", "")} / {item.get("floor", "")} / '
-                                f'{item.get("code", "")} ({item.get("capacity", "")} người)'
-                            )
-                            for item in options
-                        }
-
-                        def request_transfer(item: dict = contract, choices: dict = room_choices) -> None:
+                        def request_transfer(item: dict = contract) -> None:
                             def submit(values: dict) -> None:
                                 api.request(
                                     f'/contracts/{item["id"]}/transfer-requests',
@@ -1029,7 +1407,15 @@ def contracts_page() -> None:
                             open_form_dialog(
                                 "Yêu cầu chuyển phòng",
                                 [
-                                    {"name": "target_room_id", "label": "Phòng muốn chuyển đến", "kind": "select", "options": choices},
+                                    {
+                                        "name": "target_room_id", "label": "Phòng muốn chuyển đến",
+                                        "kind": "remote_select",
+                                        "path": f'/contracts/{item["id"]}/transfer-room-options',
+                                        "format": lambda room: (
+                                            f'{room.get("zone", "")} / {room.get("floor", "")} / '
+                                            f'{room.get("code", "")} ({room.get("capacity", "")} người)'
+                                        ),
+                                    },
                                     {"name": "reason", "label": "Lý do chuyển", "kind": "textarea"},
                                 ],
                                 submit,
@@ -1039,42 +1425,45 @@ def contracts_page() -> None:
                         ui.button("Yêu cầu chuyển phòng", icon="swap_horiz", on_click=request_transfer).props(
                             "outline no-caps"
                         )
+                update_contract_pagination = pagination_controls(
+                    lambda page: go_to_page(contracts_number=page, transfers_number=1)
+                )
+                update_contract_pagination(contract_page, contract_total)
                 return
 
-            transfers = load_list(api, "/transfer-requests?status=PENDING")
-            contracts_by_id = {item["id"]: item for item in contracts}
+            transfers, transfer_page, transfer_total = load_page(
+                api, "/transfer-requests?status=PENDING", max(1, transfer_page)
+            )
             ui.label("Yêu cầu chuyển phòng").classes("nice-title text-xl")
             if not transfers:
                 ui.label("Không có yêu cầu đang chờ.").classes("nice-muted")
             for transfer in transfers:
-                contract = contracts_by_id.get(transfer.get("contract_id"))
                 with ui.card().classes("nice-card w-full q-mb-sm"):
                     ui.label(
                         f'Hợp đồng {transfer.get("contract_id", "")} · '
                         f'{transfer.get("from_room_id", "")} → {transfer.get("to_room_id", "")}'
                     ).classes("nice-title")
                     ui.label(f'Lý do sinh viên: {transfer.get("reason", "")}').classes("nice-muted")
-                    if contract is None:
-                        ui.label("Không tìm thấy hợp đồng; hãy tải lại dữ liệu.").classes("text-red-7")
+                    if transfer.get("contract_version") is None:
+                        ui.label("Không tìm thấy phiên bản hợp đồng; hãy tải lại dữ liệu.").classes("text-red-7")
                         continue
 
                     def decide_transfer(
                         action: str,
                         transfer_item: dict = transfer,
-                        contract_item: dict = contract,
                     ) -> None:
                         def submit(reason: str) -> None:
                             result = api.request(
                                 f'/transfer-requests/{transfer_item["id"]}/{action}',
                                 "POST",
                                 {
-                                    "expected_version": contract_item.get("version_id", 1),
+                                    "expected_version": transfer_item["contract_version"],
                                     "reason": reason,
                                 },
                             )
                             adjustment = result.get("adjustment")
                             note = (
-                                f' · Điều chỉnh: {adjustment.get("kind")} {adjustment.get("amount")}'
+                                f' · Điều chỉnh: {display_value(adjustment.get("kind"))} {adjustment.get("amount")}'
                                 if adjustment else ""
                             )
                             ui.notify(f"Đã cập nhật yêu cầu chuyển phòng{note}.", type="positive")
@@ -1088,21 +1477,25 @@ def contracts_page() -> None:
                     ui.button(
                         "Duyệt",
                         icon="check",
-                        on_click=lambda item=transfer, target=contract: decide_transfer("approve", item, target),
+                        on_click=lambda item=transfer: decide_transfer("approve", item),
                     ).props("unelevated no-caps")
                     ui.button(
                         "Từ chối",
                         icon="block",
-                        on_click=lambda item=transfer, target=contract: decide_transfer("reject", item, target),
+                        on_click=lambda item=transfer: decide_transfer("reject", item),
                     ).props("flat color=negative no-caps")
 
+            update_transfer_pagination = pagination_controls(
+                lambda page: go_to_page(contracts_number=contract_page, transfers_number=page)
+            )
+            update_transfer_pagination(transfer_page, transfer_total)
             ui.label("Hợp đồng").classes("nice-title text-xl q-mt-lg")
             if not contracts:
                 ui.label("Không có hợp đồng.").classes("nice-muted")
             for contract in contracts:
                 room = contract.get("room") or {}
                 with ui.card().classes("nice-card w-full q-mb-md"):
-                    ui.label(f'Hợp đồng {contract.get("id", "")} · {contract.get("status", "")}').classes("nice-title")
+                    ui.label(f'Hợp đồng {contract.get("id", "")} · {display_value(contract.get("status", ""))}').classes("nice-title")
                     ui.label(
                         f'Sinh viên: {contract.get("student_name", contract.get("student_id", ""))} · '
                         f'Phòng: {room.get("zone", "")} / {room.get("floor", "")} / '
@@ -1148,7 +1541,7 @@ def contracts_page() -> None:
                                 adjustment = result.get("adjustment")
                                 ui.notify(
                                     "Đã xác nhận trả phòng."
-                                    + (f' Điều chỉnh: {adjustment.get("kind")} {adjustment.get("amount")}.'
+                                    + (f' Điều chỉnh: {display_value(adjustment.get("kind"))} {adjustment.get("amount")}.'
                                        if adjustment else ""),
                                     type="positive",
                                 )
@@ -1198,19 +1591,25 @@ def contracts_page() -> None:
                         ui.button("Kết thúc hợp đồng", icon="event_busy", on_click=terminate).props(
                             "flat no-caps"
                         )
+            update_contract_pagination = pagination_controls(
+                lambda page: go_to_page(contracts_number=page, transfers_number=transfer_page)
+            )
+            update_contract_pagination(contract_page, contract_total)
         except RuntimeError as error:
             ui.notify(str(error), type="negative")
 
 
 @ui.page("/incidents", title="Sự cố - Ký túc xá")
-def incidents_page() -> None:
+def incidents_page(incident_page: int = 1) -> None:
     if not protect_page():
         return
     shell("Sự cố")
     with ui.element("div").classes("nice-page"):
         try:
             role = current_user().get("role")
-            incidents = load_list(get_api(), "/incidents")
+            incidents, incident_page, incident_total = load_page(
+                get_api(), "/incidents", max(1, incident_page)
+            )
             if role == "STUDENT":
                 def create_incident() -> None:
                     open_form_dialog(
@@ -1236,19 +1635,30 @@ def incidents_page() -> None:
             }
             for incident in incidents:
                 with ui.card().classes("nice-card w-full q-mb-md"):
-                    ui.label(f'Sự cố · {incident.get("status", "")}').classes("nice-title text-lg")
+                    ui.label(f'Sự cố · {display_value(incident.get("status", ""))}').classes("nice-title text-lg")
                     ui.label(incident.get("description", ""))
-                    with ui.expansion("Lịch sử xử lý"):
-                        events = get_api().request(
-                            f'/incidents/{incident["id"]}'
-                        ).get("events", [])
-                        if not events:
-                            ui.label("Chưa có sự kiện.").classes("nice-muted")
-                        for event in events:
-                            ui.label(
-                                f'{event.get("created_at", "")} · {event.get("to_status", "")} · '
-                                f'{event.get("note") or "—"}'
-                            )
+                    with ui.expansion("Lịch sử xử lý") as history_expansion:
+                        history_area = ui.column().classes("w-full")
+
+                    def load_incident_history(event, item: dict = incident, target=history_area) -> None:
+                        if not event.value:
+                            return
+                        target.clear()
+                        try:
+                            events = get_api().request(f'/incidents/{item["id"]}').get("events", [])
+                            with target:
+                                if not events:
+                                    ui.label("Chưa có sự kiện.").classes("nice-muted")
+                                for entry in events:
+                                    ui.label(
+                                        f'{entry.get("created_at", "")} · {display_value(entry.get("to_status", ""))} · '
+                                        f'{entry.get("note") or "—"}'
+                                    )
+                        except RuntimeError as error:
+                            with target:
+                                ui.label(f"Không thể tải lịch sử: {error}").classes("text-red-7")
+
+                    history_expansion.on_value_change(load_incident_history)
                     if role == "STUDENT" and incident.get("status") != "CLOSED":
                         def close_incident(item: dict = incident) -> None:
                             reason_dialog(
@@ -1282,19 +1692,24 @@ def incidents_page() -> None:
                             reason_dialog("Ghi chú xử lý sự cố", submit)
 
                         ui.button(label, icon="task_alt", on_click=transition).props("unelevated no-caps")
+            update_incident_pagination = pagination_controls(
+                lambda page: ui.navigate.to(f"/incidents?{urlencode({'incident_page': page})}")
+            )
+            update_incident_pagination(incident_page, incident_total)
         except RuntimeError as error:
             ui.notify(str(error), type="negative")
 
 
 @ui.page("/announcements", title="Thông báo - Ký túc xá")
-def announcements_page() -> None:
+def announcements_page(notice_page: int = 1) -> None:
     if not protect_page():
         return
     shell("Thông báo")
     with ui.element("div").classes("nice-page"):
         try:
-            data = get_api().request("/announcements")
-            rows = data.get("items", []) if isinstance(data, dict) else []
+            rows, notice_page, notice_total = load_page(
+                get_api(), "/announcements", max(1, notice_page)
+            )
             student = current_user().get("role") == "STUDENT"
             if not student:
                 def create_notice() -> None:
@@ -1321,7 +1736,7 @@ def announcements_page() -> None:
                 with ui.card().classes("nice-card w-full q-mb-md"):
                     ui.label(item.get("title", "Thông báo")).classes("nice-title text-lg")
                     ui.label(item.get("body", "")).classes("nice-muted q-mt-sm")
-                    ui.label(f'Trạng thái: {item.get("status", "")}').classes("nice-muted")
+                    ui.label(f'Trạng thái: {display_value(item.get("status", ""))}').classes("nice-muted")
                     if student and not item.get("is_read"):
                         def mark_read(notice: dict = item) -> None:
                             get_api().request(
@@ -1355,6 +1770,10 @@ def announcements_page() -> None:
                             ui.navigate.reload()
 
                         ui.button("Lưu trữ", icon="archive", on_click=archive).props("flat no-caps")
+            update_notice_pagination = pagination_controls(
+                lambda page: ui.navigate.to(f"/announcements?{urlencode({'notice_page': page})}")
+            )
+            update_notice_pagination(notice_page, notice_total)
         except RuntimeError as error:
             ui.notify(str(error), type="negative")
 
@@ -1379,7 +1798,8 @@ def profile_page() -> None:
                     ("Lớp", "class_name"),
                     ("Khóa học", "academic_year"),
                 ]:
-                    ui.label(f"{label}: {student.get(key) or '—'}").classes("nice-muted")
+                    value = student.get(key) or "—"
+                    ui.label(f"{label}: {display_value(value) if key == 'gender' else value}").classes("nice-muted")
                 phone_number = ui.input(
                     "Số điện thoại", value=student.get("phone_number") or ""
                 ).props("outlined type=tel").classes("w-full q-mt-md")
@@ -1423,22 +1843,13 @@ def billing_page() -> None:
         if current_user().get("role") not in {"ADMIN", "MANAGER"}:
             ui.label("Bạn không có quyền quản lý hóa đơn.").classes("text-red-7")
             return
-        try:
-            api = get_api()
-            rooms = load_list(api, "/rooms")
-            periods = load_list(api, "/periods")
-            students = load_list(api, "/students")
-            contracts = load_list(api, "/contracts")
-        except (RuntimeError, AttributeError) as error:
-            ui.label(f"Không thể tải dữ liệu thu phí: {error}").classes("text-red-7")
-            return
-
         invoice_types = {
             "ROOM_RENT": "Tiền phòng",
             "WATER": "Nước",
             "FEE": "Phí",
             "ELECTRICITY": "Điện",
         }
+        actions_area = ui.row().classes("w-full items-center")
         status_filter = ui.select(
             {
                 "": "Tất cả trạng thái",
@@ -1453,9 +1864,8 @@ def billing_page() -> None:
         type_filter = ui.select(
             {"": "Tất cả loại", **invoice_types}, label="Loại hóa đơn", value=""
         ).props("outlined").classes("w-full")
-        invoice_area = ui.column().classes("w-full")
 
-        def reload_billing() -> None:
+        def reload_billing(page: int = 1) -> None:
             invoice_area.clear()
             query = {}
             if status_filter.value:
@@ -1463,8 +1873,13 @@ def billing_page() -> None:
             if type_filter.value:
                 query["type"] = type_filter.value
             path = f"/invoices?{urlencode(query)}" if query else "/invoices"
-            items = load_list(get_api(), path)
-            restrictions_now = get_api().request("/restrictions").get("items", [])
+            try:
+                items, page, total = load_page(get_api(), path, page)
+                update_invoice_pagination(page, total)
+            except RuntimeError as error:
+                with invoice_area:
+                    ui.label(f"Không thể tải hóa đơn: {error}").classes("text-red-7")
+                return
             if not items:
                 with invoice_area:
                     ui.label("Không có hóa đơn phù hợp.").classes("nice-muted")
@@ -1472,7 +1887,7 @@ def billing_page() -> None:
                 with invoice_area, ui.card().classes("nice-card w-full q-mb-sm"):
                     ui.label(
                         f'{invoice_types.get(invoice.get("type"), invoice.get("type", ""))} · '
-                        f'{invoice.get("status", "")}'
+                        f'{display_value(invoice.get("status", ""))}'
                     ).classes("nice-title text-lg")
                     ui.label(f'Số tiền: {invoice.get("amount", "")} · Hạn: {invoice.get("due_at", "—")}')
                     ui.label(f'Kỳ: {invoice.get("period_start", "")} – {invoice.get("period_end", "")}')
@@ -1554,11 +1969,12 @@ def billing_page() -> None:
                         ui.button("Vô hiệu hóa", icon="block", on_click=void_invoice).props(
                             "flat color=negative no-caps"
                         )
-                    if role == "MANAGER" and invoice.get("status") == "PAID" and any(
-                        item.get("source_invoice_id") == invoice.get("id")
-                        and item.get("status") == "ACTIVE"
-                        for item in restrictions_now
-                    ):
+                    has_active_restrictions = (
+                        role == "MANAGER"
+                        and invoice.get("status") == "PAID"
+                        and invoice.get("has_active_restriction") is True
+                    )
+                    if has_active_restrictions:
                         def release(item: dict = invoice) -> None:
                             reason_dialog(
                                 "Lý do gỡ hạn chế đăng ký",
@@ -1577,26 +1993,33 @@ def billing_page() -> None:
                         ui.button("Gỡ hạn chế", icon="lock_open", on_click=release).props("outline no-caps")
 
         if current_user().get("role") in {"ADMIN", "MANAGER"}:
-            student_choices = {
-                item["id"]: f'{item.get("student_code", "")} – {item.get("full_name", "")}'
-                for item in students
+            student_field = {
+                "name": "student_id", "label": "Sinh viên", "kind": "remote_select",
+                "path": "/students", "searchable": True,
+                "format": lambda item: f'{item.get("student_code", "")} – {item.get("full_name", "")}',
             }
-            contract_choices = {
-                item["id"]: f'{item.get("status", "")} · {item.get("student_id", "")}'
-                for item in contracts
+            contract_field = {
+                "name": "contract_id", "label": "Hợp đồng", "kind": "remote_select",
+                "path": "/contracts",
+                "format": lambda item: f'{display_value(item.get("status", ""))} · {item.get("student_id", "")}',
             }
-            room_choices = {
-                item["id"]: f'{item.get("code", "")} · {item.get("availability_status", "")}'
-                for item in rooms
+            room_field = {
+                "name": "room_id", "label": "Phòng", "kind": "remote_select",
+                "path": "/rooms", "searchable": True,
+                "format": lambda item: (
+                    f'{item.get("zone_code", "")} / {item.get("floor_code", "")} / '
+                    f'{item.get("code", "")} · {display_value(item.get("availability_status", ""))}'
+                ),
             }
-            period_choices = {item["id"]: item.get("name", "") for item in periods}
-            ui.label("Tạo hóa đơn").classes("nice-title text-xl q-mt-md")
-
+            period_field = {
+                "name": "stay_period_id", "label": "Kỳ nội trú", "kind": "remote_select",
+                "path": "/periods", "searchable": True,
+                "format": lambda item: item.get("name", ""),
+            }
             def create_invoice() -> None:
                 def submit(values: dict) -> None:
                     values["contract_id"] = values["contract_id"] or None
                     values["student_id"] = values["student_id"] or None
-                    values["room_id"] = values["room_id"] or None
                     values["amount"] = str(values["amount"])
                     values["due_at"] = datetime_to_utc(values["due_at"])
                     get_api().request("/invoices", "POST", values)
@@ -1607,8 +2030,8 @@ def billing_page() -> None:
                     "Tạo hóa đơn thủ công",
                     [
                         {"name": "type", "label": "Loại hóa đơn", "kind": "select", "options": {"ROOM_RENT": "Tiền phòng", "WATER": "Nước", "FEE": "Phí"}},
-                        {"name": "student_id", "label": "Sinh viên", "kind": "select", "options": {"": "Chọn sinh viên", **student_choices}},
-                        {"name": "contract_id", "label": "Hợp đồng", "kind": "select", "options": {"": "Không gắn hợp đồng", **contract_choices}, "required": False},
+                        student_field,
+                        {**contract_field, "required": False, "clearable": True},
                         {"name": "period_start", "label": "Từ ngày", "input_type": "date"},
                         {"name": "period_end", "label": "Đến ngày", "input_type": "date"},
                         {"name": "amount", "label": "Số tiền", "input_type": "number"},
@@ -1619,8 +2042,8 @@ def billing_page() -> None:
                     submit_label="Tạo hóa đơn",
                 )
 
-            ui.button("Tạo hóa đơn", icon="add", on_click=create_invoice).props("outline no-caps")
-            ui.label("Ghi chỉ số điện").classes("nice-title text-xl q-mt-lg")
+            with actions_area:
+                ui.button("Tạo hóa đơn", icon="add", on_click=create_invoice).props("outline no-caps")
 
             def record_meter() -> None:
                 def submit(values: dict) -> None:
@@ -1640,8 +2063,8 @@ def billing_page() -> None:
                 open_form_dialog(
                     "Ghi chỉ số công tơ và lập hóa đơn",
                     [
-                        {"name": "room_id", "label": "Phòng", "kind": "select", "options": room_choices},
-                        {"name": "stay_period_id", "label": "Kỳ nội trú", "kind": "select", "options": period_choices},
+                        room_field,
+                        period_field,
                         {"name": "billing_month", "label": "Tháng tính phí (ngày đầu tháng)", "input_type": "date"},
                         {"name": "start_kwh", "label": "Chỉ số đầu", "input_type": "number"},
                         {"name": "end_kwh", "label": "Chỉ số cuối", "input_type": "number"},
@@ -1651,8 +2074,8 @@ def billing_page() -> None:
                     submit_label="Ghi chỉ số",
                 )
 
-            ui.button("Ghi chỉ số điện", icon="electric_meter", on_click=record_meter).props("outline no-caps")
-            ui.label("Điều chỉnh tài chính hợp đồng").classes("nice-title text-xl q-mt-lg")
+            with actions_area:
+                ui.button("Ghi chỉ số điện", icon="electric_meter", on_click=record_meter).props("outline no-caps")
 
             def create_contract_adjustment() -> None:
                 def submit(values: dict) -> None:
@@ -1670,7 +2093,7 @@ def billing_page() -> None:
                 open_form_dialog(
                     "Ghi nhận khoản thu thêm/hoàn",
                     [
-                        {"name": "contract_id", "label": "Hợp đồng", "kind": "select", "options": contract_choices},
+                        contract_field,
                         {"name": "kind", "label": "Loại", "kind": "select", "options": {"CHARGE": "Thu thêm", "REFUND": "Hoàn tiền"}},
                         {"name": "amount", "label": "Số tiền", "input_type": "number"},
                         {"name": "reason", "label": "Lý do", "kind": "textarea"},
@@ -1679,7 +2102,8 @@ def billing_page() -> None:
                     submit_label="Ghi nhận",
                 )
 
-            ui.button("Thêm điều chỉnh", icon="add", on_click=create_contract_adjustment).props("outline no-caps")
+            with actions_area:
+                ui.button("Thêm điều chỉnh", icon="add", on_click=create_contract_adjustment).props("outline no-caps")
             adjustment_id = ui.input("ID khoản điều chỉnh cần thanh toán").props("outlined").classes("w-full q-mt-md")
             settled_at = ui.input("Ngày giờ quyết toán").props("outlined type=datetime-local").classes("w-full")
 
@@ -1703,21 +2127,20 @@ def billing_page() -> None:
                     "outline no-caps"
                 )
             ui.label("Lịch sử chỉ số điện").classes("nice-title text-xl q-mt-lg")
-            selected_room = ui.select(room_choices, label="Phòng", value=next(iter(room_choices), None)).props(
-                "outlined"
-            ).classes("w-full")
+            selected_room = remote_select(room_field)
             meter_area = ui.column().classes("w-full")
 
-            def load_meter_history() -> None:
+            def load_meter_history(page: int = 1) -> None:
                 meter_area.clear()
                 if not selected_room.value:
                     with meter_area:
                         ui.label("Chưa có phòng để tra cứu.").classes("nice-muted")
                     return
                 try:
-                    readings = get_api().request(
-                        f"/rooms/{selected_room.value}/meter-readings"
-                    ).get("items", [])
+                    readings, page, total = load_page(
+                        get_api(), f"/rooms/{selected_room.value}/meter-readings", page
+                    )
+                    update_meter_pagination(page, total)
                     with meter_area:
                         if not readings:
                             ui.label("Chưa có chỉ số công tơ.").classes("nice-muted")
@@ -1730,12 +2153,15 @@ def billing_page() -> None:
                     with meter_area:
                         ui.label(f"Không thể tải lịch sử công tơ: {error}").classes("text-red-7")
 
-            ui.button("Xem lịch sử công tơ", icon="history", on_click=load_meter_history).props("outline no-caps")
+            ui.button("Xem lịch sử công tơ", icon="history", on_click=lambda: load_meter_history()).props("outline no-caps")
+            update_meter_pagination = pagination_controls(load_meter_history)
 
         ui.label("Danh sách hóa đơn").classes("nice-title text-xl q-mt-lg")
         with ui.row().classes("items-center"):
-            ui.button("Lọc", icon="filter_alt", on_click=reload_billing).props("outline no-caps")
-            ui.button("Làm mới", icon="refresh", on_click=reload_billing).props("flat no-caps")
+            ui.button("Lọc", icon="filter_alt", on_click=lambda: reload_billing()).props("outline no-caps")
+            ui.button("Làm mới", icon="refresh", on_click=lambda: reload_billing()).props("flat no-caps")
+        invoice_area = ui.column().classes("w-full")
+        update_invoice_pagination = pagination_controls(reload_billing)
         reload_billing()
 
 
@@ -1746,27 +2172,56 @@ def invoices_page() -> None:
     shell("Hóa đơn")
     with ui.element("div").classes("nice-page"):
         try:
-            invoices = load_list(get_api(), "/invoices")
-            restrictions = get_api().request("/restrictions").get("items", [])
-            if not invoices:
-                ui.label("Chưa có hóa đơn.").classes("nice-muted")
-            for invoice in invoices:
-                with ui.card().classes("nice-card w-full q-mb-sm"):
-                    ui.label(f'{invoice.get("type", "")} · {invoice.get("status", "")}').classes("nice-title")
-                    ui.label(f'Số tiền: {invoice.get("amount", "")} · Hạn thanh toán: {invoice.get("due_at", "—")}')
-                    ui.label(
-                        f'Kỳ: {invoice.get("period_start", "")} – {invoice.get("period_end", "")}'
-                    ).classes("nice-muted")
-                    ui.label(
-                        f'Ngày thanh toán: {invoice.get("paid_at") or "Chưa ghi nhận"}'
-                    ).classes("nice-muted")
+            invoice_area = ui.column().classes("w-full")
+
+            def load_invoices(page: int = 1) -> None:
+                invoice_area.clear()
+                try:
+                    invoices, page, total = load_page(get_api(), "/invoices", page)
+                    update_invoice_pagination(page, total)
+                except RuntimeError as error:
+                    with invoice_area:
+                        ui.label(f"Không thể tải hóa đơn: {error}").classes("text-red-7")
+                    return
+                with invoice_area:
+                    if not invoices:
+                        ui.label("Chưa có hóa đơn.").classes("nice-muted")
+                    for invoice in invoices:
+                        with ui.card().classes("nice-card w-full q-mb-sm"):
+                            ui.label(f'{display_value(invoice.get("type", ""))} · {display_value(invoice.get("status", ""))}').classes("nice-title")
+                            ui.label(f'Số tiền: {invoice.get("amount", "")} · Hạn thanh toán: {invoice.get("due_at", "—")}')
+                            ui.label(
+                                f'Kỳ: {invoice.get("period_start", "")} – {invoice.get("period_end", "")}'
+                            ).classes("nice-muted")
+                            ui.label(
+                                f'Ngày thanh toán: {invoice.get("paid_at") or "Chưa ghi nhận"}'
+                            ).classes("nice-muted")
+
+            update_invoice_pagination = pagination_controls(load_invoices)
+            load_invoices()
             ui.label("Hạn chế đăng ký").classes("nice-title text-xl q-mt-lg")
-            if not restrictions:
-                ui.label("Không có hạn chế đăng ký.").classes("nice-muted")
-            for restriction in restrictions:
-                ui.label(
-                    f'{restriction.get("status", "")} · Hóa đơn: {restriction.get("source_invoice_id", "")}'
-                )
+            restriction_area = ui.column().classes("w-full")
+
+            def load_restrictions(page: int = 1) -> None:
+                restriction_area.clear()
+                try:
+                    restrictions, page, total = load_page(get_api(), "/restrictions", page)
+                    update_restriction_pagination(page, total)
+                except RuntimeError as error:
+                    with restriction_area:
+                        ui.label(f"Không thể tải hạn chế: {error}").classes("text-red-7")
+                    return
+                with restriction_area:
+                    if not restrictions:
+                        ui.label("Không có hạn chế đăng ký.").classes("nice-muted")
+                    for restriction in restrictions:
+                        ui.label(
+                            f'{display_value(restriction.get("status", ""))} · '
+                            f'Hóa đơn: {restriction.get("source_invoice_id", "")}'
+                        )
+
+            update_restriction_pagination = pagination_controls(load_restrictions)
+            load_restrictions()
         except (RuntimeError, AttributeError) as error:
             ui.notify(str(error), type="negative")
 
@@ -1780,20 +2235,7 @@ def facilities_page() -> None:
         if current_user().get("role") not in {"ADMIN", "MANAGER"}:
             ui.label("Bạn không có quyền quản lý cơ sở vật chất.").classes("text-red-7")
             return
-        try:
-            api = get_api()
-            zones = load_list(api, "/zones")
-            floors = load_list(api, "/floors")
-            rooms = load_list(api, "/rooms")
-        except RuntimeError as error:
-            ui.label(f"Không thể tải cơ sở vật chất: {error}").classes("text-red-7")
-            return
-
-        zone_names = {zone["id"]: f'{zone["code"]} – {zone["name"]}' for zone in zones}
-        floor_options = {
-            floor["id"]: f'{zone_names.get(floor["zone_id"], "Khu")} / {floor["code"]}'
-            for floor in floors
-        }
+        actions_area = ui.row().classes("w-full items-center")
 
         def refresh() -> None:
             ui.navigate.reload()
@@ -1826,8 +2268,10 @@ def facilities_page() -> None:
                 {
                     "name": "zone_id",
                     "label": "Khu",
-                    "kind": "select",
-                    "options": zone_names,
+                    "kind": "remote_select",
+                    "path": "/zones",
+                    "searchable": True,
+                    "format": lambda item: f'{item.get("code", "")} – {item.get("name", "")}',
                     "value": floor.get("zone_id"),
                 },
                 {"name": "code", "label": "Mã tầng", "value": floor.get("code", "")},
@@ -1855,8 +2299,10 @@ def facilities_page() -> None:
                 {
                     "name": "floor_id",
                     "label": "Tầng",
-                    "kind": "select",
-                    "options": floor_options,
+                    "kind": "remote_select",
+                    "path": "/floors",
+                    "searchable": True,
+                    "format": lambda item: f'{item.get("zone_code", item.get("zone_id", ""))} / {item.get("code", "")}',
                     "value": room.get("floor_id"),
                 },
                 {"name": "code", "label": "Mã phòng", "value": room.get("code", "")},
@@ -1917,10 +2363,6 @@ def facilities_page() -> None:
             reason_dialog("Xóa mềm khu", submit)
 
         def create_floor() -> None:
-            if not zones:
-                ui.notify("Cần tạo khu trước khi thêm tầng.", type="warning")
-                return
-
             def submit(values: dict) -> None:
                 zone_id = values.pop("zone_id")
                 get_api().request(f"/zones/{zone_id}/floors", "POST", values)
@@ -1950,10 +2392,6 @@ def facilities_page() -> None:
             reason_dialog("Xóa mềm tầng", submit)
 
         def create_room() -> None:
-            if not floors:
-                ui.notify("Cần tạo tầng trước khi thêm phòng.", type="warning")
-                return
-
             def submit(values: dict) -> None:
                 floor_id = values.pop("floor_id")
                 values["capacity"] = int(values["capacity"])
@@ -1989,49 +2427,67 @@ def facilities_page() -> None:
 
             reason_dialog("Xóa mềm phòng", submit)
 
-        ui.label("Khu").classes("nice-title text-xl q-mt-md")
-        ui.button("Thêm khu", icon="add", on_click=create_zone).props("unelevated no-caps").classes("q-mb-sm")
-        crud_table(
-            zones,
+        with actions_area:
+            ui.button("Thêm khu", icon="add", on_click=create_zone).props("unelevated no-caps")
+            ui.button("Thêm tầng", icon="add", on_click=create_floor).props("unelevated no-caps")
+            ui.button("Thêm phòng", icon="add", on_click=create_room).props("unelevated no-caps")
+        def facility_table(title: str, path: str, columns: list[dict], on_edit, on_delete, transform) -> None:
+            ui.label(title).classes("nice-title text-xl q-mt-md")
+            search = ui.input(f"Tìm {title.lower()}").props("outlined").classes("w-full")
+            table = crud_table([], columns, on_edit, on_delete).props("hide-pagination")
+
+            def load(page: int = 1) -> None:
+                query = (search.value or "").strip()
+                target = f"{path}?{urlencode({'search': query})}" if query else path
+                try:
+                    items, page, total = load_page(get_api(), target, page)
+                    table.rows = [transform(item) for item in items]
+                    table.update()
+                    update_pagination(page, total)
+                except RuntimeError as error:
+                    notify_error(error)
+
+            ui.button("Tìm kiếm", icon="search", on_click=lambda: load()).props("outline no-caps")
+            update_pagination = pagination_controls(load)
+            load()
+
+        facility_table(
+            "Khu",
+            "/zones",
             [
-                {"name": "code", "label": "Mã khu", "field": "code", "sortable": True},
-                {"name": "name", "label": "Tên khu", "field": "name", "sortable": True},
+                {"name": "code", "label": "Mã khu", "field": "code"},
+                {"name": "name", "label": "Tên khu", "field": "name"},
                 {"name": "gender_designation", "label": "Phân khu", "field": "gender_designation"},
                 {"name": "status", "label": "Trạng thái", "field": "status"},
             ],
             edit_zone,
             delete_zone,
+            lambda item: item,
         )
 
-        floor_rows = [
-            {**floor, "zone_name": zone_names.get(floor.get("zone_id"), "")}
-            for floor in floors
-        ]
-        ui.label("Tầng").classes("nice-title text-xl q-mt-lg")
-        ui.button("Thêm tầng", icon="add", on_click=create_floor).props("unelevated no-caps").classes("q-mb-sm")
-        crud_table(
-            floor_rows,
+        facility_table(
+            "Tầng",
+            "/floors",
             [
-                {"name": "code", "label": "Mã tầng", "field": "code", "sortable": True},
+                {"name": "code", "label": "Mã tầng", "field": "code"},
                 {"name": "name", "label": "Tên tầng", "field": "name"},
-                {"name": "zone_name", "label": "Khu", "field": "zone_name"},
+                {"name": "zone_label", "label": "Khu", "field": "zone_label"},
                 {"name": "gender_designation", "label": "Phân khu", "field": "gender_designation"},
                 {"name": "status", "label": "Trạng thái", "field": "status"},
             ],
             edit_floor,
             delete_floor,
+            lambda item: {
+                **item,
+                "zone_label": f'{item.get("zone_code", item.get("zone_id", ""))} – {item.get("zone_name", "")}',
+            },
         )
 
-        room_rows = [
-            {**room, "floor_name": floor_options.get(room.get("floor_id"), "")}
-            for room in rooms
-        ]
-        ui.label("Phòng").classes("nice-title text-xl q-mt-lg")
-        ui.button("Thêm phòng", icon="add", on_click=create_room).props("unelevated no-caps").classes("q-mb-sm")
-        crud_table(
-            room_rows,
+        facility_table(
+            "Phòng",
+            "/rooms",
             [
-                {"name": "code", "label": "Mã phòng", "field": "code", "sortable": True},
+                {"name": "code", "label": "Mã phòng", "field": "code"},
                 {"name": "floor_name", "label": "Tầng", "field": "floor_name"},
                 {"name": "occupancy", "label": "Đang ở", "field": "occupancy"},
                 {"name": "capacity", "label": "Sức chứa", "field": "capacity"},
@@ -2039,6 +2495,10 @@ def facilities_page() -> None:
             ],
             edit_room,
             delete_room,
+            lambda item: {
+                **item,
+                "floor_name": f'{item.get("zone_code", "")} / {item.get("floor_code", item.get("floor_id", ""))}',
+            },
         )
 
 
@@ -2056,6 +2516,7 @@ def periods_page() -> None:
         status_filter = ui.select(
             {"": "Tất cả trạng thái", **statuses}, label="Trạng thái", value=""
         ).props("outlined").classes("w-full")
+        actions_area = ui.row().classes("w-full items-center")
         periods_area = ui.column().classes("w-full")
 
         def period_fields(period: dict | None = None) -> list[dict]:
@@ -2069,7 +2530,33 @@ def periods_page() -> None:
                 {"name": "status", "label": "Trạng thái", "kind": "select", "options": statuses, "value": period.get("status", "DRAFT")},
             ]
 
-        def load_periods() -> None:
+        def tariff_history(period: dict, on_add) -> None:
+            with ui.expansion("Lịch sử đơn giá điện") as expansion:
+                area = ui.column().classes("w-full")
+                ui.button("Thêm đơn giá", icon="add", on_click=on_add).props("outline no-caps")
+
+                def load_tariffs(page: int = 1) -> None:
+                    area.clear()
+                    try:
+                        tariffs, page, total = load_page(
+                            get_api(), f'/periods/{period["id"]}/tariffs', page
+                        )
+                        update_tariff_pagination(page, total)
+                        with area:
+                            if not tariffs:
+                                ui.label("Chưa có đơn giá điện.").classes("nice-muted")
+                            for tariff in tariffs:
+                                ui.label(
+                                    f'{tariff.get("effective_month", "")} · {tariff.get("unit_price", "")}/kWh'
+                                )
+                    except RuntimeError as error:
+                        with area:
+                            ui.label(f"Không thể tải đơn giá: {error}").classes("text-red-7")
+
+                update_tariff_pagination = pagination_controls(load_tariffs)
+            expansion.on_value_change(lambda event: load_tariffs() if event.value else None)
+
+        def load_periods(page: int = 1) -> None:
             periods_area.clear()
             query = {}
             if (search.value or "").strip():
@@ -2078,7 +2565,8 @@ def periods_page() -> None:
                 query["status"] = status_filter.value
             path = f"/periods?{urlencode(query)}" if query else "/periods"
             try:
-                periods = load_list(get_api(), path)
+                periods, page, total = load_page(get_api(), path, page)
+                update_period_pagination(page, total)
             except RuntimeError as error:
                 with periods_area:
                     ui.label(f"Không thể tải kỳ nội trú: {error}").classes("text-red-7")
@@ -2124,20 +2612,7 @@ def periods_page() -> None:
                         open_form_dialog("Thêm đơn giá điện", fields, submit)
 
                     ui.button("Chỉnh sửa kỳ", icon="edit", on_click=edit).props("outline no-caps")
-                    with ui.expansion("Lịch sử đơn giá điện"):
-                        try:
-                            tariffs = get_api().request(
-                                f'/periods/{period["id"]}/tariffs'
-                            ).get("items", [])
-                            if not tariffs:
-                                ui.label("Chưa có đơn giá điện.").classes("nice-muted")
-                            for tariff in tariffs:
-                                ui.label(
-                                    f'{tariff.get("effective_month", "")} · {tariff.get("unit_price", "")}/kWh'
-                                )
-                        except RuntimeError as error:
-                            ui.label(f"Không thể tải đơn giá: {error}").classes("text-red-7")
-                        ui.button("Thêm đơn giá", icon="add", on_click=add_tariff).props("outline no-caps")
+                    tariff_history(period, add_tariff)
 
         def create_period() -> None:
             def submit(values: dict) -> None:
@@ -2147,9 +2622,10 @@ def periods_page() -> None:
 
             open_form_dialog("Tạo kỳ nội trú", period_fields(), submit, submit_label="Tạo kỳ")
 
-        with ui.row().classes("w-full items-center"):
-            ui.button("Tìm kiếm", icon="search", on_click=load_periods).props("outline no-caps")
+        with actions_area:
+            ui.button("Tìm kiếm", icon="search", on_click=lambda: load_periods()).props("outline no-caps")
             ui.button("Thêm kỳ", icon="add", on_click=create_period).props("unelevated no-caps")
+        update_period_pagination = pagination_controls(load_periods)
         load_periods()
 
 
@@ -2158,8 +2634,11 @@ register_admin_pages(
     shell=shell,
     get_api=get_api,
     current_user=current_user,
-    load_list=load_list,
+    load_page=load_page,
+    load_page_data=load_page_data,
+    pagination_controls=pagination_controls,
     reason_dialog=reason_dialog,
+    display_value=display_value,
 )
 
 if __name__ in {"__main__", "__mp_main__"}:
@@ -2167,6 +2646,7 @@ if __name__ in {"__main__", "__mp_main__"}:
         host="127.0.0.1",
         port=int(os.getenv("NICEGUI_PORT", "8080")),
         title="Ký túc xá",
+        language="vi",
         storage_secret=os.getenv("NICEGUI_STORAGE_SECRET", "local-dormitory-development-secret"),
         reload=False,
         show=False,

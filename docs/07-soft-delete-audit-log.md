@@ -1,38 +1,38 @@
-# 07. Soft Delete & Audit Log Design
+# 07. Thiết kế xóa mềm và nhật ký kiểm toán
 
-## 1. Concepts
+## 1. Khái niệm
 
-Soft delete marks a reusable/master record unavailable without removing its row. Business status represents the lifecycle of an application, contract, invoice, incident or notice. Audit log is a protected, append-only record of actions; it is not a trash bin or current state.
+Xóa mềm đánh dấu bản ghi tái sử dụng/dữ liệu chủ là không khả dụng mà không xóa dòng. Trạng thái nghiệp vụ thể hiện vòng đời của đơn, hợp đồng, hóa đơn, phản ánh hoặc thông báo. Nhật ký kiểm toán là bản ghi hành động được bảo vệ, chỉ ghi thêm; không phải thùng rác hay trạng thái hiện tại.
 
-## 2. Soft-delete scope
+## 2. Phạm vi xóa mềm
 
-Trash is used for user accounts, student profiles, zones, floors and rooms. Applications, contracts, invoices, payments and incidents are not soft deleted; mistakes use rejection/cancellation/termination/void/adjustment with reason and audit. Announcements use DRAFT/PUBLISHED/ARCHIVED status.
+Thùng rác dùng cho tài khoản người dùng, hồ sơ sinh viên, khu, tầng và phòng. Đơn, hợp đồng, hóa đơn, thanh toán và phản ánh không bị xóa mềm; sai sót được xử lý bằng từ chối/hủy/chấm dứt/hủy hóa đơn/điều chỉnh kèm lý do và kiểm toán. Thông báo dùng trạng thái DRAFT/PUBLISHED/ARCHIVED.
 
-Soft-delete columns: `is_deleted BOOLEAN NOT NULL DEFAULT FALSE`, `deleted_at TIMESTAMPTZ NULL`, `deleted_by UUID NULL`. For deleted rows both metadata fields are required. Soft delete/restore also writes audit; Student/Room also create JSONB version.
+Các cột xóa mềm: `is_deleted BOOLEAN NOT NULL DEFAULT FALSE`, `deleted_at TIMESTAMPTZ NULL`, `deleted_by UUID NULL`. Với dòng đã xóa, cả hai trường siêu dữ liệu đều bắt buộc. Xóa mềm/khôi phục cũng ghi kiểm toán; Sinh viên/Room còn tạo phiên bản JSONB.
 
-## 3. Business constraints
+## 3. Ràng buộc nghiệp vụ
 
-- Cannot soft-delete Student with an active or pending-payment contract; first transfer/checkout/terminate.
-- Cannot soft-delete Room with resident/reserved occupancy or active contract; first transfer/checkout.
-- Cannot soft-delete Zone/Floor while active rooms exist below.
-- Unique identifiers remain reserved while deleted; no reuse of student/room code. Restore checks uniqueness, active parent, room capacity, references and current business status. If a check fails, block restore and return conflict details.
-- Foreign keys use RESTRICT; do not cascade delete records or snapshots.
-- Restore is one transaction and writes delete-state reversal, actor/time, reason, new snapshot where in scope, and audit.
+- Không thể xóa mềm Sinh viên có hợp đồng đang hiệu lực hoặc chờ thanh toán; trước tiên phải chuyển phòng/trả phòng/chấm dứt.
+- Không thể xóa mềm Room có người ở/chỗ đặt trước hoặc hợp đồng đang hiệu lực; trước tiên phải chuyển phòng/trả phòng.
+- Không thể xóa mềm Zone/Floor khi còn phòng đang hoạt động bên dưới.
+- Định danh duy nhất vẫn được dành riêng khi đã xóa; không tái sử dụng mã sinh viên/phòng. Khôi phục kiểm tra tính duy nhất, đối tượng cha đang hoạt động, sức chứa phòng, tham chiếu và trạng thái nghiệp vụ hiện tại. Nếu kiểm tra thất bại, chặn khôi phục và trả chi tiết xung đột.
+- Khóa ngoại dùng RESTRICT; không xóa dây chuyền bản ghi hoặc ảnh chụp.
+- Khôi phục là một giao dịch, ghi đảo trạng thái xóa, người thực hiện/thời gian, lý do, ảnh chụp mới nếu thuộc phạm vi và kiểm toán.
 
-## 4. Audit event schema
+## 4. Schema sự kiện kiểm toán
 
-Required fields: `id`, `actor_id` (nullable for system), `action`, `entity_type/table`, `record_id`, `previous_version`, `new_version`, `occurred_at`, `reason`, `change_details` JSONB, `request_id`. Store only necessary/redacted fields; never password/session secrets or unmasked CCCD unnecessarily.
+Các trường bắt buộc: `id`, `actor_id` (có thể null với hệ thống), `action`, `entity_type/table`, `record_id`, `previous_version`, `new_version`, `occurred_at`, `reason`, `change_details` JSONB, `request_id`. Chỉ lưu các trường cần thiết/đã che; không lưu mật khẩu/bí mật phiên hoặc CCCD chưa che khi không cần thiết.
 
-Examples: `APPLICATION_APPROVED`, `CONTRACT_CANCELLED_UNPAID`, `ROOM_SOFT_DELETED`, `ROOM_RESTORED`, `VERSION_RESTORED`, `PAYMENT_RECORDED`, `RESTRICTION_RELEASED`, `INCIDENT_TRANSITIONED`.
+Ví dụ: `APPLICATION_APPROVED`, `CONTRACT_CANCELLED_UNPAID`, `ROOM_SOFT_DELETED`, `ROOM_RESTORED`, `VERSION_RESTORED`, `PAYMENT_RECORDED`, `RESTRICTION_RELEASED`, `INCIDENT_TRANSITIONED`.
 
-## 5. Protection and roles
+## 5. Bảo vệ và vai trò
 
-- All roles' actions may create audit events through backend services.
-- Only Administrator can query/read audit events.
-- No API for update/delete audit events; DB role used by application should not expose a generic audit mutation path.
-- Audit insertion occurs in the same transaction as business mutation; failure rolls back the mutation.
-- Store who, what, when, why and before/after references; use field-level change details only where appropriate.
+- Hành động của mọi vai trò có thể tạo sự kiện kiểm toán qua service backend.
+- Chỉ Quản trị viên được truy vấn/đọc sự kiện kiểm toán.
+- Không có API cập nhật/xóa sự kiện kiểm toán; vai trò DB của ứng dụng không nên cung cấp đường ghi/sửa kiểm toán tổng quát.
+- Việc thêm kiểm toán diễn ra trong cùng giao dịch với thay đổi nghiệp vụ; nếu thất bại thì hoàn tác thay đổi.
+- Lưu ai, việc gì, khi nào, tại sao và tham chiếu trước/sau; chỉ dùng chi tiết thay đổi theo trường khi phù hợp.
 
-## 6. Trash/restore UX/API requirements
+## 6. Yêu cầu UX/API cho thùng rác và khôi phục
 
-Admin and Manager can browse deleted records within their scope. Manager restore scope is operational dormitory data; Student cannot browse trash or restore. Restore calls rerun business constraints; restore never overwrites version history. Deleted records are excluded from ordinary search and dashboards unless a specific admin/manager trash view is requested.
+Quản trị viên và người quản lý có thể duyệt bản ghi đã xóa trong phạm vi của mình. Người quản lý được khôi phục dữ liệu vận hành ký túc xá; sinh viên không được duyệt thùng rác hoặc khôi phục. Lệnh khôi phục kiểm tra lại các ràng buộc nghiệp vụ; không bao giờ ghi đè lịch sử phiên bản. Bản ghi đã xóa bị loại khỏi tìm kiếm và bảng tổng quan thông thường trừ khi yêu cầu chế độ xem thùng rác dành riêng cho quản trị viên hoặc người quản lý.

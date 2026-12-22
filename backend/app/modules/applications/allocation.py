@@ -65,6 +65,19 @@ class RoomAllocator:
         ranked.sort(key=lambda candidate: candidate[0])
         return [room for _rank, room in ranked]
 
+    def candidate_page(
+        self, *, student_gender: str, desired_capacity: int, page: int, page_size: int
+    ) -> tuple[list[Room], int]:
+        if desired_capacity not in {4, 6, 8}:
+            raise ValueError("desired_capacity must be one of 4, 6, or 8")
+        rows, total = self.repo.list_eligible_room_page(
+            student_gender=student_gender,
+            desired_capacity=desired_capacity,
+            page=page,
+            page_size=page_size,
+        )
+        return [room for room, _floor, _zone in rows], total
+
     def lock_room(self, *, room_id: Any, student_gender: str) -> Room:
         room = self.repo.get_room_for_update(room_id)
         hierarchy = self.repo.get_room_hierarchy(room_id) if room is not None else None

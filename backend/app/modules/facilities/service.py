@@ -450,7 +450,12 @@ class FacilityService:
         _room, floor, zone = hierarchy
         parent_active = self._active_floor(floor, zone)
         occupancy = self.repo.count_active_stays(room.id)
-        return serialize_room(room, occupancy=occupancy, parent_active=parent_active)
+        return {
+            **serialize_room(room, occupancy=occupancy, parent_active=parent_active),
+            "floor_code": floor.code,
+            "zone_code": zone.code,
+            "zone_name": zone.name,
+        }
 
     @staticmethod
     def is_gender_eligible(room: Room, floor: Floor, zone: Zone, student_gender: str) -> bool:

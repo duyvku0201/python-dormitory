@@ -97,10 +97,19 @@ def request_transfer(contract_id: str):
 
 @contracts_blueprint.get("/api/v1/contracts/<contract_id>/transfer-room-options")
 def transfer_room_options(contract_id: str):
-    items = TransferService().list_target_rooms(
-        actor=get_current_actor(), contract_id=contract_id
+    service = TransferService()
+    if "page" not in request.args and "page_size" not in request.args:
+        items = service.list_target_rooms(actor=get_current_actor(), contract_id=contract_id)
+        return jsonify({"items": items})
+    try:
+        page = int(request.args.get("page", 1))
+        page_size = int(request.args.get("page_size", 20))
+    except ValueError as error:
+        raise ValueError("page and page_size must be integers") from error
+    items, total = service.list_target_rooms(
+        actor=get_current_actor(), contract_id=contract_id, page=page, page_size=page_size
     )
-    return jsonify({"items": items})
+    return jsonify({"items": items, "total": total, "page": page, "page_size": page_size})
 
 
 @contracts_blueprint.get("/api/v1/transfer-requests")
@@ -110,15 +119,20 @@ def list_transfers():
         page_size = int(request.args.get("page_size", 100))
     except ValueError as error:
         raise ValueError("page and page_size must be integers") from error
-    items, total = TransferService().list_transfers(
+    service = TransferService()
+    items, total = service.list_transfers(
         actor=get_current_actor(),
         status=request.args.get("status", "PENDING"),
         page=page,
         page_size=page_size,
     )
+    versions = service.contract_versions(items)
     return jsonify(
         {
-            "items": [serialize_transfer(transfer) for transfer in items],
+            "items": [
+                {**serialize_transfer(transfer), "contract_version": versions.get(transfer.contract_id)}
+                for transfer in items
+            ],
             "total": total,
             "page": page,
             "page_size": page_size,

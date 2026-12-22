@@ -1,5 +1,6 @@
 import { allPages, element, startPage } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor, showError } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
 const types = [["STUDENT", "Sinh viên"], ["ROOM", "Phòng"], ["APPLICATION", "Đơn"],
   ["CONTRACT", "Hợp đồng"], ["INVOICE", "Hóa đơn"]];
@@ -8,9 +9,9 @@ const paths = { STUDENT: "/students", ROOM: "/rooms", APPLICATION: "/application
 function description(type, item) {
   if (type === "STUDENT") return `${item.student_code} – ${item.full_name}`;
   if (type === "ROOM") return `Phòng ${item.code} (${item.floor_id})`;
-  if (type === "CONTRACT") return `${item.room.zone} / ${item.room.floor} / ${item.room.code} · ${item.status}`;
-  if (type === "APPLICATION") return `${item.status} · ${item.student_id}`;
-  return `${item.type} · ${item.status} · ${item.amount}`;
+  if (type === "CONTRACT") return `${item.room.zone} / ${item.room.floor} / ${item.room.code} · ${enumLabel(item.status)}`;
+  if (type === "APPLICATION") return `${enumLabel(item.status)} · ${item.student_id}`;
+  return `${enumLabel(item.type)} · ${enumLabel(item.status)} · ${item.amount}`;
 }
 
 function safeSnapshot(snapshot) {
@@ -87,7 +88,7 @@ export async function renderHistory(container, context) {
       notice.setAttribute("role", "status");
       results.append(notice);
     }
-    results.append(element("p", `${type} · ID: ${id}`));
+    results.append(element("p", `${enumLabel(type)} · ID: ${id}`));
     if (!items.length) {
       results.append(element("p", "Chưa có phiên bản."));
       return;
@@ -137,7 +138,7 @@ export async function renderAudit(container, context, filters = {}) {
   if (!events.length) section.append(element("p", "Không có sự kiện kiểm toán."));
   for (const event of events) {
     const card = element("article", undefined, "record");
-    card.append(element("h2", `${event.action} · ${event.entity_type}`),
+    card.append(element("h2", `${enumLabel(event.action)} · ${enumLabel(event.entity_type)}`),
       element("p", `${event.occurred_at || ""} · Bản ghi: ${event.record_id} · Người thực hiện: ${event.actor_id || "Hệ thống"}`),
       element("p", `Phiên bản: ${event.previous_version ?? "—"} → ${event.new_version ?? "—"} · Lý do: ${event.reason || "—"}`));
     if (event.change_details) {

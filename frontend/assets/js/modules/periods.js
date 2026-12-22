@@ -1,5 +1,6 @@
 import { allPages, element, startPage } from "./student-ui.js";
 import { makeForm } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
 const periodStatuses = [["DRAFT", "Nháp"], ["OPEN", "Mở đăng ký"], ["CLOSED", "Đã đóng"]];
 
@@ -35,7 +36,7 @@ export async function renderPeriods(container, context, search = "", status = ""
   if (!periods.length) section.append(element("p", "Không có kỳ phù hợp."));
   for (const period of periods) {
     const card = element("article", undefined, "record");
-    card.append(element("h2", period.name), element("p", `${period.starts_on} – ${period.ends_on} · ${period.status}`));
+    card.append(element("h2", period.name), element("p", `${period.starts_on} – ${period.ends_on} · ${enumLabel(period.status)}`));
     const edit = element("details");
     edit.append(element("summary", "Chỉnh sửa kỳ"), makeForm([
       ...periodFields(period), { name: "reason", label: "Lý do thay đổi", type: "textarea" }

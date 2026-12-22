@@ -72,8 +72,11 @@ def create_period():
 @periods_blueprint.get("/registration-open")
 def registration_open_periods():
     page, page_size = _pagination()
+    eligible = request.args.get("eligible", "false").lower()
+    if eligible not in {"true", "false"}:
+        raise ValueError("eligible must be true or false")
     items, total = PeriodService().list_registration_open(
-        actor=get_current_actor(), page=page, page_size=page_size
+        actor=get_current_actor(), page=page, page_size=page_size, eligible=eligible == "true"
     )
     return jsonify({
         "items": [serialize_period(item) for item in items],
@@ -105,6 +108,15 @@ def update_period(period_id: str):
 
 @periods_blueprint.get("/<period_id>/tariffs")
 def list_tariffs(period_id: str):
+    if "page" in request.args or "page_size" in request.args:
+        page, page_size = _pagination()
+        items, total = PeriodService().list_tariffs(
+            actor=get_current_actor(), period_id=period_id, page=page, page_size=page_size
+        )
+        return jsonify({
+            "items": [serialize_tariff(item) for item in items],
+            "total": total, "page": page, "page_size": page_size,
+        })
     items = PeriodService().list_tariffs(
         actor=get_current_actor(), period_id=period_id
     )

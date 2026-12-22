@@ -1,3 +1,5 @@
+import { errorLabel } from "../localization.js";
+
 export function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -46,6 +48,6 @@ export function feedback() {
 
 export function failureMessage(error) {
   return error.status === 409
-    ? `${error.message} Vui lòng tải lại dữ liệu trước khi thử lại.`
-    : error.message;
+    ? `${errorLabel(error)} Vui lòng tải lại dữ liệu trước khi thử lại.`
+    : errorLabel(error);
 }

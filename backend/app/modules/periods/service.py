@@ -115,9 +115,13 @@ class PeriodService:
         return self._require_period(self.repo.get_period(period_id))
 
     def list_registration_open(
-        self, *, actor: dict[str, Any] | None, page: int, page_size: int
+        self, *, actor: dict[str, Any] | None, page: int, page_size: int, eligible: bool = False
     ) -> tuple[list[StayPeriod], int]:
-        require_roles(actor, {ROLE_STUDENT})
+        verified = require_roles(actor, {ROLE_STUDENT})
+        if eligible:
+            return self.repo.list_registration_open(
+                page=page, page_size=page_size, eligible_user_id=uuid.UUID(str(verified["id"]))
+            )
         return self.repo.list_registration_open(page=page, page_size=page_size)
 
     def update_period(
@@ -218,10 +222,16 @@ class PeriodService:
         *,
         actor: dict[str, Any] | None,
         period_id: Any,
-    ) -> list[ElectricityTariff]:
+        page: int | None = None,
+        page_size: int = 20,
+    ) -> list[ElectricityTariff] | tuple[list[ElectricityTariff], int]:
         self._actor(actor)
         period = self._require_period(self.repo.get_period(period_id))
-        return self.repo.list_tariffs(period.id)
+        if page is None:
+            return self.repo.list_tariffs(period.id)
+        if page < 1 or not 1 <= page_size <= 100:
+            raise ValueError("page must be positive and page_size must be between 1 and 100")
+        return self.repo.list_tariffs(period.id, page=page, page_size=page_size)
 
     def tariff_for_month(
         self,

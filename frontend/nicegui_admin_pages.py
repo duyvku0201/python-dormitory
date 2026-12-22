@@ -26,8 +26,11 @@ def register_admin_pages(
     shell: Callable[[str], None],
     get_api: Callable[[], object],
     current_user: Callable[[], dict | None],
-    load_list: Callable[[object, str], list[dict]],
+    load_page: Callable[..., tuple[list[dict], int, int]],
+    load_page_data: Callable[..., tuple[dict, int]],
+    pagination_controls: Callable[..., Callable[[int, int], None]],
     reason_dialog: Callable[[str, Callable[[str], None]], None],
+    display_value: Callable[[object], str],
 ) -> None:
     @ui.page("/trash", title="Thùng rác - Ký túc xá")
     def trash_page() -> None:
@@ -49,13 +52,15 @@ def register_admin_pages(
                 label="Loại dữ liệu",
                 value="",
             ).props("outlined").classes("w-full")
+            actions_area = ui.row().classes("w-full items-center")
             table_area = ui.column().classes("w-full")
 
-            def load_trash() -> None:
+            def load_trash(page: int = 1) -> None:
                 table_area.clear()
                 try:
                     query = f"?{urlencode({'entity_type': entity_type.value})}" if entity_type.value else ""
-                    items = get_api().request(f"/trash{query}").get("items", [])
+                    items, page, total = load_page(get_api(), f"/trash{query}", page)
+                    update_trash_pagination(page, total)
                 except (RuntimeError, AttributeError) as error:
                     with table_area:
                         ui.label(f"Không thể tải thùng rác: {error}").classes("text-red-7")
@@ -65,7 +70,7 @@ def register_admin_pages(
                         ui.label("Thùng rác trống.").classes("nice-muted")
                     for item in items:
                         with ui.card().classes("nice-card w-full"):
-                            ui.label(f'{item.get("entity_type", "")}: {item.get("label", item.get("id", ""))}')
+                            ui.label(f'{display_value(item.get("entity_type", ""))}: {item.get("label", item.get("id", ""))}')
                             ui.label(f'Đã xóa: {item.get("deleted_at", "—")}').classes("nice-muted")
 
                             def restore(record: dict = item) -> None:
@@ -85,9 +90,10 @@ def register_admin_pages(
 
                             ui.button("Khôi phục", icon="restore", on_click=restore).props("outline no-caps")
 
-            with ui.row().classes("w-full items-center"):
-                ui.button("Lọc", icon="filter_alt", on_click=load_trash).props("unelevated no-caps")
-                ui.button("Làm mới", icon="refresh", on_click=load_trash).props("outline no-caps")
+            with actions_area:
+                ui.button("Lọc", icon="filter_alt", on_click=lambda: load_trash()).props("unelevated no-caps")
+                ui.button("Làm mới", icon="refresh", on_click=lambda: load_trash()).props("outline no-caps")
+            update_trash_pagination = pagination_controls(load_trash)
             load_trash()
 
     @ui.page("/history", title="Lịch sử phiên bản - Ký túc xá")
@@ -111,9 +117,10 @@ def register_admin_pages(
                 value="STUDENT",
             ).props("outlined").classes("w-full")
             entity_id = ui.input("ID bản ghi").props("outlined").classes("w-full")
+            actions_area = ui.row().classes("w-full items-center")
             results = ui.column().classes("w-full")
 
-            def search_versions() -> None:
+            def search_versions(page: int = 1) -> None:
                 results.clear()
                 record_id = (entity_id.value or "").strip()
                 if not record_id:
@@ -121,7 +128,9 @@ def register_admin_pages(
                     return
                 base = f"/history/{entity_type.value}/{record_id}"
                 try:
-                    items = get_api().request(f"{base}/versions").get("items", [])
+                    data, page = load_page_data(get_api(), f"{base}/versions", page)
+                    items = data["items"]
+                    update_version_pagination(page, data["total"])
                 except (RuntimeError, AttributeError) as error:
                     ui.notify(f"Không thể tải lịch sử: {error}", type="negative")
                     return
@@ -129,7 +138,11 @@ def register_admin_pages(
                     with results:
                         ui.label("Bản ghi chưa có phiên bản.").classes("nice-muted")
                     return
-                current_version = max(int(item["version_no"]) for item in items)
+                current_version = data.get("current_version")
+                if not isinstance(current_version, int) or current_version < 1:
+                    with results:
+                        ui.label("Không thể xác định phiên bản hiện tại để khôi phục.").classes("text-red-7")
+                    return
                 for item in items:
                     with results, ui.card().classes("nice-card w-full q-mb-sm"):
                         ui.label(f'Phiên bản {item["version_no"]}').classes("nice-title text-lg")
@@ -187,7 +200,9 @@ def register_admin_pages(
                             ui.button("Xem dữ liệu", icon="visibility", on_click=show_snapshot).props("outline no-caps")
                             ui.button("Khôi phục", icon="restore", on_click=restore_version).props("outline no-caps")
 
-            ui.button("Tải lịch sử", icon="search", on_click=search_versions).props("unelevated no-caps")
+            with actions_area:
+                ui.button("Tải lịch sử", icon="search", on_click=lambda: search_versions()).props("unelevated no-caps")
+            update_version_pagination = pagination_controls(search_versions)
             results
 
     @ui.page("/audit", title="Nhật ký kiểm toán - Ký túc xá")
@@ -203,9 +218,10 @@ def register_admin_pages(
             record_id = ui.input("ID bản ghi").props("outlined").classes("w-full")
             actor_id = ui.input("ID người thực hiện").props("outlined").classes("w-full")
             action = ui.input("Hành động").props("outlined").classes("w-full")
+            actions_area = ui.row().classes("w-full items-center")
             event_area = ui.column().classes("w-full")
 
-            def load_events() -> None:
+            def load_events(page: int = 1) -> None:
                 event_area.clear()
                 filters = {
                     "entity_type": entity_type.value,
@@ -215,7 +231,8 @@ def register_admin_pages(
                 }
                 query = urlencode({key: value.strip() for key, value in filters.items() if value and value.strip()})
                 try:
-                    items = load_list(get_api(), f"/audit-events?{query}")
+                    items, page, total = load_page(get_api(), f"/audit-events?{query}", page)
+                    update_audit_pagination(page, total)
                 except RuntimeError as error:
                     with event_area:
                         ui.label(f"Không thể tải nhật ký: {error}").classes("text-red-7")
@@ -225,7 +242,7 @@ def register_admin_pages(
                         ui.label("Không có sự kiện kiểm toán phù hợp.").classes("nice-muted")
                     for event in items:
                         with ui.card().classes("nice-card w-full q-mb-sm"):
-                            ui.label(f'{event.get("action", "")} · {event.get("entity_type", "")}').classes("nice-title")
+                            ui.label(f'{display_value(event.get("action", ""))} · {display_value(event.get("entity_type", ""))}').classes("nice-title")
                             ui.label(
                                 f'{event.get("occurred_at", "")} · Bản ghi: {event.get("record_id", "")} · '
                                 f'Người thực hiện: {event.get("actor_id") or "Hệ thống"}'
@@ -238,7 +255,8 @@ def register_admin_pages(
                                 with ui.expansion("Chi tiết thay đổi"):
                                     ui.code(_safe_json(event["change_details"]), language="json").classes("w-full")
 
-            with ui.row().classes("items-center"):
-                ui.button("Lọc", icon="filter_alt", on_click=load_events).props("unelevated no-caps")
-                ui.button("Làm mới", icon="refresh", on_click=load_events).props("outline no-caps")
+            with actions_area:
+                ui.button("Lọc", icon="filter_alt", on_click=lambda: load_events()).props("unelevated no-caps")
+                ui.button("Làm mới", icon="refresh", on_click=lambda: load_events()).props("outline no-caps")
+            update_audit_pagination = pagination_controls(load_events)
             load_events()

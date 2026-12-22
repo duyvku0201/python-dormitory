@@ -1,8 +1,8 @@
-# Student self-service acceptance
+# Nghiệm thu chức năng tự phục vụ của sinh viên
 
-- With synthetic data, register or log in as a Student and submit an application for an open period and a preferred capacity.
-- Cancel a pending or under-review application; confirm an approved application has no cancel action. Check stale conflicts and active restrictions.
-- After Manager approval, inspect the assigned contract, room, invoices and recorded payment date. Verify another student's data is inaccessible through the API.
-- Once the contract is active, select an eligible target room and submit a transfer reason. No online checkout or payment action is available.
-- Check empty, loading and error states, keyboard navigation and a narrow viewport.
-- Run `tests/student-self-service.html` from the frontend static server.
+- Dùng dữ liệu giả lập, đăng ký hoặc đăng nhập với vai trò sinh viên rồi gửi đơn cho kỳ đang mở và sức chứa mong muốn.
+- Hủy đơn đang chờ hoặc đang xét; kiểm tra đơn đã duyệt không có thao tác hủy. Kiểm tra xung đột phiên bản cũ và hạn chế đang hiệu lực.
+- Sau khi người quản lý duyệt, xem hợp đồng, phòng, hóa đơn và ngày thanh toán đã ghi nhận. Kiểm tra không thể truy cập dữ liệu sinh viên khác qua API.
+- Khi hợp đồng có hiệu lực, chọn phòng chuyển đến đủ điều kiện và gửi lý do. Không có thao tác trả phòng hay thanh toán trực tuyến.
+- Kiểm tra trạng thái trống, đang tải và lỗi, điều hướng bằng bàn phím và màn hình hẹp.
+- Chạy `tests/student-self-service.html` từ máy chủ tĩnh của frontend.

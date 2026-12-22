@@ -1,5 +1,6 @@
 import { element, startPage } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
 export async function renderTrash(container, context, entityType = "") {
   const { section, loading } = startPage(container, "Thùng rác");
@@ -14,7 +15,7 @@ export async function renderTrash(container, context, entityType = "") {
   if (!items.length) section.append(element("p", "Thùng rác trống."));
   for (const item of items) {
     const card = element("article", undefined, "record");
-    card.append(element("p", `${item.entity_type}: ${item.label}`));
+    card.append(element("p", `${enumLabel(item.entity_type)}: ${item.label}`));
     card.append(actionButton("Khôi phục", async () => {
       const reason = reasonFor(context, "Lý do khôi phục:");
       if (!reason || !context.confirm("Khôi phục bản ghi này?")) return;

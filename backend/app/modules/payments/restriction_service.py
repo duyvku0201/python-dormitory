@@ -120,19 +120,27 @@ class RestrictionService:
         status: str | None = None,
         student_id: Any | None = None,
         invoice_id: Any | None = None,
-    ) -> list[RegistrationRestriction]:
+        page: int | None = None,
+        page_size: int = 20,
+    ) -> list[RegistrationRestriction] | tuple[list[RegistrationRestriction], int]:
         verified = require_authenticated(actor)
+        if page is not None and (page < 1 or not 1 <= page_size <= 100):
+            raise ValueError("page must be positive and page_size must be between 1 and 100")
         if verified["role"] == ROLE_STUDENT:
             student = self.repository.get_student_by_user_id(verified["id"])
             if student is None:
-                return []
+                return ([], 0) if page is not None else []
             return self.repository.list_restrictions(
                 student_id=student.id,
                 status=status,
                 invoice_id=invoice_id,
+                page=page,
+                page_size=page_size,
             )
         return self.repository.list_restrictions(
             student_id=student_id,
             status=status,
             invoice_id=invoice_id,
+            page=page,
+            page_size=page_size,
         )

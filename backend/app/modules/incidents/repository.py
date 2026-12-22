@@ -47,12 +47,30 @@ class IncidentRepository:
         student_id: Any | None = None,
         status: str | None = None,
     ) -> list[Incident]:
+        return self._incidents_query(student_id=student_id, status=status).order_by(
+            Incident.created_at.desc(), Incident.id.desc()
+        ).all()
+
+    def list_incidents_page(
+        self, *, student_id: Any | None = None, status: str | None = None,
+        page: int, page_size: int,
+    ) -> tuple[list[Incident], int]:
+        query = self._incidents_query(student_id=student_id, status=status)
+        total = query.count()
+        if (page - 1) * page_size >= total:
+            return [], total
+        items = query.order_by(Incident.created_at.desc(), Incident.id.desc()).offset(
+            (page - 1) * page_size
+        ).limit(page_size).all()
+        return items, total
+
+    def _incidents_query(self, *, student_id: Any | None, status: str | None):
         query = self.session.query(Incident)
         if student_id is not None:
             query = query.filter(Incident.student_id == _to_uuid(student_id, "student_id"))
         if status:
             query = query.filter(Incident.status == status.upper())
-        return query.order_by(Incident.created_at.desc()).all()
+        return query
 
     def list_events(self, incident_id: Any) -> list[IncidentEvent]:
         return (

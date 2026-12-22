@@ -8,7 +8,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from app.extensions import db
-from app.models.contract import ContractTransfer, RoomStay
+from app.models.contract import Contract, ContractTransfer, RoomStay
 from app.modules.auth.service import ConflictError
 from app.modules.applications.allocation import RoomAllocator
 from app.modules.contracts.repository import ContractRepository
@@ -71,8 +71,9 @@ class TransferService:
         return self.repo.list_transfers(status=status, page=page, page_size=page_size)
 
     def list_target_rooms(
-        self, *, actor: dict[str, Any] | None, contract_id: Any
-    ) -> list[dict[str, Any]]:
+        self, *, actor: dict[str, Any] | None, contract_id: Any,
+        page: int | None = None, page_size: int = 20,
+    ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], int]:
         verified = require_roles(actor, {ROLE_STUDENT})
         try:
             contract_id = uuid.UUID(str(contract_id))
@@ -87,6 +88,22 @@ class TransferService:
         require_owner_or_roles(verified, student.user_id, _MANAGER_ROLES)
         if contract.status != "ACTIVE":
             raise ConflictError("Only active contracts can request a transfer")
+        if page is not None:
+            if page < 1 or not 1 <= page_size <= 100:
+                raise ValueError("page must be positive and page_size must be between 1 and 100")
+            rows, total = self.facility_repo.list_eligible_room_page(
+                student_gender=student.gender,
+                page=page,
+                page_size=page_size,
+                exclude_room_id=contract.current_room_id,
+            )
+            return [
+                {
+                    "id": str(room.id), "code": room.code, "capacity": room.capacity,
+                    "floor": floor.code, "zone": zone.code,
+                }
+                for room, floor, zone in rows
+            ], total
         facilities = FacilityService(repo=self.facility_repo, session=self.session)
         options = []
         for room, floor, zone in self.facility_repo.list_room_hierarchies_for_allocation():
@@ -98,6 +115,16 @@ class TransferService:
                     "floor": floor.code, "zone": zone.code,
                 })
         return sorted(options, key=lambda item: (item["zone"], item["floor"], item["code"]))
+
+    def contract_versions(self, transfers: list[ContractTransfer]) -> dict[Any, int]:
+        contract_ids = {transfer.contract_id for transfer in transfers}
+        if not contract_ids:
+            return {}
+        return dict(
+            self.session.query(Contract.id, Contract.version_id)
+            .filter(Contract.id.in_(contract_ids))
+            .all()
+        )
 
     def request_transfer(
         self,

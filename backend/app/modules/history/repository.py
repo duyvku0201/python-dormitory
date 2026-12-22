@@ -22,16 +22,31 @@ class HistoryRepository:
     def __init__(self, session: Any | None = None) -> None:
         self.session = session if session is not None else db.session
 
-    def list_versions(self, entity_type: str, entity_id: Any) -> list[EntityVersion]:
-        return (
-            self.session.query(EntityVersion)
-            .filter(
-                EntityVersion.entity_type == entity_type.upper(),
-                EntityVersion.entity_id == _to_uuid(entity_id, "entity_id"),
-            )
-            .order_by(EntityVersion.version_no.desc())
+    def list_versions(
+        self,
+        entity_type: str,
+        entity_id: Any,
+        *,
+        page: int | None = None,
+        page_size: int | None = None,
+    ) -> list[EntityVersion] | tuple[list[EntityVersion], int]:
+        query = self.session.query(EntityVersion).filter(
+            EntityVersion.entity_type == entity_type.upper(),
+            EntityVersion.entity_id == _to_uuid(entity_id, "entity_id"),
+        )
+        if page is None and page_size is None:
+            return query.order_by(EntityVersion.version_no.desc(), EntityVersion.id.asc()).all()
+
+        page = page if page is not None else 1
+        page_size = page_size if page_size is not None else 50
+        total = query.count()
+        items = (
+            query.order_by(EntityVersion.version_no.desc(), EntityVersion.id.asc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
             .all()
         )
+        return items, total
 
     def get_version(self, entity_type: str, entity_id: Any, version_no: int) -> EntityVersion | None:
         return (
@@ -66,7 +81,7 @@ class HistoryRepository:
 
         total = query.count()
         items = (
-            query.order_by(AuditEvent.occurred_at.desc())
+            query.order_by(AuditEvent.occurred_at.desc(), AuditEvent.id)
             .offset(max(page - 1, 0) * page_size)
             .limit(page_size)
             .all()

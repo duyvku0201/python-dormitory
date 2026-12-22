@@ -1,5 +1,6 @@
 import { allPages, element, startPage } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
 function details(title, form) {
   const wrapper = element("details");
@@ -19,7 +20,7 @@ export async function renderManagerContracts(container, context) {
   const refreshWithAdjustment = async (adjustment) => {
     await refresh();
     const message = element("p", adjustment
-      ? `Điều chỉnh từ máy chủ: ${adjustment.kind} · ${adjustment.amount} · ${adjustment.status}`
+      ? `Điều chỉnh từ máy chủ: ${enumLabel(adjustment.kind)} · ${adjustment.amount} · ${enumLabel(adjustment.status)}`
       : "Không phát sinh điều chỉnh tài chính.");
     message.setAttribute("role", "status");
     container.prepend(message);
@@ -58,7 +59,7 @@ export async function renderManagerContracts(container, context) {
   for (const contract of contracts) {
     const card = element("article", undefined, "record");
     card.append(element("h3", `Hợp đồng ${contract.id}`), element("p", `Sinh viên: ${studentNames.get(contract.student_id) || contract.student_id}`),
-      element("p", `${contract.status} · ${contract.room.zone} / ${contract.room.floor} / ${contract.room.code} · ${contract.starts_on} – ${contract.ends_on}`));
+      element("p", `${enumLabel(contract.status)} · ${contract.room.zone} / ${contract.room.floor} / ${contract.room.code} · ${contract.starts_on} – ${contract.ends_on}`));
     if (contract.status === "PENDING_PAYMENT") {
       card.append(element("p", "Chỉ xác nhận hủy khi quá hạn bảy ngày; hệ thống sẽ kiểm tra điều kiện."));
       card.append(actionButton("Xác nhận hủy chưa thanh toán", async () => {

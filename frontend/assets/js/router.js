@@ -1,3 +1,5 @@
+import { errorLabel } from "./localization.js";
+
 export class Router {
   constructor(main, auth, routes) {
     this.main = main;
@@ -30,7 +32,7 @@ export class Router {
     } catch (error) {
       if (this.main.contains(page)) {
         this.main.replaceChildren();
-        this.message(error.message || "Không thể tải trang.", true);
+        this.message(errorLabel(error) || "Không thể tải trang.", true);
       }
     }
   }

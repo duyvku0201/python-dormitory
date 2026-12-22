@@ -18,7 +18,7 @@ try {
         if (restoreConflict) throw Object.assign(new Error("Phiên bản đã thay đổi"), {status:409});
         version = 3; return {entity_type:"ROOM",entity_id:"room",version_id:3};
       }
-      if (path.startsWith("/dashboard/summary") && dashboardFailure) throw new Error("Dashboard unavailable");
+      if (path.startsWith("/dashboard/summary") && dashboardFailure) throw new Error("Không thể tải tổng quan.");
       if (path.startsWith("/dashboard/summary")) return {
         student_count:6, occupied_beds:6, total_capacity:14, occupancy_rate:0.4286,
         available_rooms:2, maintenance_rooms:1, total_collected:"1250000.50",
@@ -47,7 +47,7 @@ try {
   dashboardFailure = true;
   target.querySelector("form").dispatchEvent(new Event("submit", {bubbles:true,cancelable:true}));
   await settle();
-  check(target.textContent.includes("Dashboard unavailable"), "Filter failures must stay visible");
+  check(target.textContent.includes("Không thể tải tổng quan"), "Filter failures must stay visible");
   dashboardFailure = false;
 
   await renderHistory(target, context);
@@ -72,7 +72,7 @@ try {
   check(!requests.some((request) => request.path.startsWith("/audit-events")), "Manager must not query audit events");
   context.auth.user.role = "ADMIN";
   await renderAudit(target, context);
-  check(target.textContent.includes("UPDATE") && requests.some((request) => request.path.startsWith("/audit-events")), "Admin must see audit events");
+  check(target.textContent.includes("Cập nhật") && requests.some((request) => request.path.startsWith("/audit-events")), "Admin must see audit events");
 } catch (error) {
   failures.push(`Test setup or execution failed: ${error.message}`);
 }

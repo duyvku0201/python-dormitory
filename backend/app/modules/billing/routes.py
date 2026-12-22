@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
 
+from app.api.pagination import parse_pagination_params
+from app.extensions import db
+from app.models.payment import RegistrationRestriction
 from app.modules.billing.invoice_service import InvoiceService
 from app.modules.billing.meter_service import MeterService
 from app.modules.billing.schemas import (
@@ -52,8 +55,9 @@ def list_invoices():
         page_size = int(request.args.get("page_size", 50))
     except ValueError as error:
         raise ValueError("page and page_size must be integers") from error
+    actor = get_current_actor()
     items, total = InvoiceService().list_invoices(
-        actor=get_current_actor(),
+        actor=actor,
         status=request.args.get("status"),
         invoice_type=request.args.get("type"),
         student_id=request.args.get("student_id"),
@@ -61,9 +65,27 @@ def list_invoices():
         page=page,
         page_size=page_size,
     )
+    can_manage = actor is not None and actor.get("role") in {"ADMIN", "MANAGER"}
+    invoice_ids = [invoice.id for invoice in items] if can_manage else []
+    restricted_invoice_ids = {
+        row[0]
+        for row in db.session.query(RegistrationRestriction.source_invoice_id)
+        .filter(
+            RegistrationRestriction.source_invoice_id.in_(invoice_ids),
+            RegistrationRestriction.status == "ACTIVE",
+        )
+        .distinct()
+        .all()
+    } if invoice_ids else set()
     return jsonify(
         {
-            "items": [serialize_invoice(inv) for inv in items],
+            "items": [
+                {
+                    **serialize_invoice(inv),
+                    **({"has_active_restriction": inv.id in restricted_invoice_ids} if can_manage else {}),
+                }
+                for inv in items
+            ],
             "total": total,
             "page": page,
             "page_size": page_size,
@@ -204,5 +226,15 @@ def record_meter_reading(room_id: str):
 
 @billing_blueprint.get("/api/v1/rooms/<room_id>/meter-readings")
 def list_meter_readings(room_id: str):
+    if "page" in request.args or "page_size" in request.args:
+        pagination = parse_pagination_params(request.args)
+        readings, total = MeterService().list_meter_readings(
+            actor=get_current_actor(), room_id=room_id,
+            page=pagination.page, page_size=pagination.page_size,
+        )
+        return jsonify({
+            "items": [serialize_meter_reading(r) for r in readings],
+            "total": total, "page": pagination.page, "page_size": pagination.page_size,
+        })
     readings = MeterService().list_meter_readings(actor=get_current_actor(), room_id=room_id)
     return jsonify({"items": [serialize_meter_reading(r) for r in readings]})

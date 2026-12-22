@@ -1,8 +1,8 @@
-# UI shell smoke checks
+# Kiểm tra nhanh giao diện
 
-- Serve only `frontend` over HTTP; configure `api-base` in `index.html` and allow that frontend origin in the backend.
-- With the API running, open the app with and without an authenticated session. Confirm the role and session state.
-- Stop the API and reload. Confirm a visible connection error, not an empty or successful screen.
-- Run `tests/api-client.html` from the static server and confirm it displays PASS.
-- Check keyboard access, visible focus, skip link and narrow-screen layout.
-- Verify protected API requests reject unauthorized users even if a UI action is hidden.
+- Chỉ phục vụ `frontend` qua HTTP; cấu hình `api-base` trong `index.html` và cho phép nguồn frontend đó trong backend.
+- Khi API đang chạy, mở ứng dụng với phiên đã xác thực và khi chưa đăng nhập. Kiểm tra vai trò và trạng thái phiên.
+- Dừng API và tải lại. Kiểm tra lỗi kết nối được hiển thị thay vì màn hình trống hoặc thông báo thành công.
+- Chạy `tests/api-client.html` từ máy chủ tĩnh và kiểm tra kết quả PASS.
+- Kiểm tra thao tác bàn phím, dấu hiệu đang chọn, liên kết bỏ qua và bố cục màn hình hẹp.
+- Kiểm tra API được bảo vệ từ chối người không có quyền ngay cả khi thao tác tương ứng bị ẩn trên giao diện.

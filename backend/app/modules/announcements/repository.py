@@ -34,17 +34,42 @@ class AnnouncementRepository:
         return self.session.get(Announcement, _to_uuid(announcement_id, "announcement_id"))
 
     def list_announcements(self, *, status: str | None = None) -> list[Announcement]:
+        return self._announcements_query(status=status).order_by(
+            Announcement.published_at.desc().nullslast(), Announcement.created_at.desc(),
+            Announcement.id.desc(),
+        ).all()
+
+    def list_announcements_page(
+        self, *, status: str | None = None, page: int, page_size: int,
+    ) -> tuple[list[Announcement], int]:
+        query = self._announcements_query(status=status)
+        total = query.count()
+        if (page - 1) * page_size >= total:
+            return [], total
+        items = query.order_by(
+            Announcement.published_at.desc().nullslast(), Announcement.created_at.desc(),
+            Announcement.id.desc(),
+        ).offset((page - 1) * page_size).limit(page_size).all()
+        return items, total
+
+    def _announcements_query(self, *, status: str | None):
         query = self.session.query(Announcement)
         if status:
             query = query.filter(Announcement.status == status.upper())
-        return query.order_by(Announcement.published_at.desc().nullslast(), Announcement.created_at.desc()).all()
+        return query
 
-    def get_read_ids_for_student(self, student_id: Any) -> set[uuid.UUID]:
-        rows = (
+    def get_read_ids_for_student(
+        self, student_id: Any, *, announcement_ids: list[uuid.UUID] | None = None,
+    ) -> set[uuid.UUID]:
+        if announcement_ids is not None and not announcement_ids:
+            return set()
+        query = (
             self.session.query(AnnouncementRead.announcement_id)
             .filter(AnnouncementRead.student_id == _to_uuid(student_id, "student_id"))
-            .all()
         )
+        if announcement_ids is not None:
+            query = query.filter(AnnouncementRead.announcement_id.in_(announcement_ids))
+        rows = query.all()
         return {row[0] for row in rows}
 
     def get_read_marker(self, announcement_id: Any, student_id: Any) -> AnnouncementRead | None:

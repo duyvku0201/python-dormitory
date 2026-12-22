@@ -68,10 +68,33 @@ class HistoryService:
             raise ValueError(f"Unsupported history entity type: {entity_type}")
         return normalized
 
-    def list_versions(self, *, actor: dict[str, Any] | None, entity_type: str, entity_id: Any):
+    def list_versions(
+        self,
+        *,
+        actor: dict[str, Any] | None,
+        entity_type: str,
+        entity_id: Any,
+        page: int | None = None,
+        page_size: int | None = None,
+    ):
         require_roles(actor, (ROLE_ADMIN, ROLE_MANAGER))
         normalized = self._validate_entity_type(entity_type)
-        return self.repository.list_versions(normalized, entity_id)
+        result = self.repository.list_versions(
+            normalized,
+            entity_id,
+            page=page,
+            page_size=page_size,
+        )
+        if page is None and page_size is None:
+            return result
+        items, total = result
+        model = _ENTITY_MODELS[normalized]
+        current_version = (
+            self.session.query(model.version_id)
+            .filter(model.id == _to_uuid(entity_id, "entity_id"))
+            .scalar()
+        )
+        return items, total, current_version
 
     def get_version(
         self,

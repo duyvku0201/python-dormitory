@@ -90,6 +90,20 @@ class IncidentService:
             return self.repository.list_incidents(student_id=student.id, status=status)
         return self.repository.list_incidents(status=status)
 
+    def list_incidents_page(
+        self, *, actor: dict[str, Any] | None, status: str | None = None,
+        page: int, page_size: int,
+    ) -> tuple[list[Incident], int]:
+        verified = require_authenticated(actor)
+        if verified["role"] == ROLE_STUDENT:
+            student = self.repository.get_student_by_user_id(verified["id"])
+            if student is None:
+                return [], 0
+            return self.repository.list_incidents_page(
+                student_id=student.id, status=status, page=page, page_size=page_size
+            )
+        return self.repository.list_incidents_page(status=status, page=page, page_size=page_size)
+
     def get_incident(
         self,
         *,

@@ -111,6 +111,28 @@ class AnnouncementService:
         items = self.repository.list_announcements(status=status)
         return [serialize_announcement(a) for a in items]
 
+    def list_announcements_page(
+        self, *, actor: dict[str, Any] | None, status: str | None = None,
+        page: int, page_size: int,
+    ) -> tuple[list[dict[str, Any]], int]:
+        verified = require_authenticated(actor)
+        if verified["role"] == ROLE_STUDENT:
+            items, total = self.repository.list_announcements_page(
+                status="PUBLISHED", page=page, page_size=page_size
+            )
+            student = self.repository.get_student_by_user_id(verified["id"])
+            read_ids = (
+                self.repository.get_read_ids_for_student(
+                    student.id, announcement_ids=[item.id for item in items]
+                )
+                if student else set()
+            )
+            return [serialize_announcement(a, is_read=(a.id in read_ids)) for a in items], total
+        items, total = self.repository.list_announcements_page(
+            status=status, page=page, page_size=page_size
+        )
+        return [serialize_announcement(a) for a in items], total
+
     def mark_read(
         self,
         *,

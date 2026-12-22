@@ -1,47 +1,47 @@
-# 11. Database Design Review
+# 11. Rà soát thiết kế cơ sở dữ liệu
 
-This review complements the [ERD](05-database-erd.md) and [Versioning Design](06-data-versioning.md).
+Bản rà soát này bổ sung cho [ERD](05-database-erd.md) và [thiết kế phiên bản](06-data-versioning.md).
 
-## Primary and foreign keys
+## Khóa chính và khóa ngoại
 
-- UUID PKs simplify references across accounts, business entities, versions, audit and events.
-- FKs preserve student/application/contract/room/invoice relationships. Use `ON DELETE RESTRICT`; business history is never removed via cascading hard delete.
-- Actor FKs may be nullable only for system actions or retained audit rows after an account is soft deleted; actor snapshot should retain a stable account identifier.
+- Khóa chính UUID đơn giản hóa tham chiếu giữa tài khoản, thực thể nghiệp vụ, phiên bản, kiểm toán và sự kiện.
+- Khóa ngoại bảo toàn quan hệ sinh viên/đơn/hợp đồng/phòng/hóa đơn. Dùng `ON DELETE RESTRICT`; lịch sử nghiệp vụ không bao giờ bị xóa bằng xóa cứng dây chuyền.
+- Khóa ngoại người thực hiện chỉ có thể null đối với hành động hệ thống hoặc dòng kiểm toán được giữ lại sau khi tài khoản bị xóa mềm; bản chụp người thực hiện nên giữ định danh tài khoản ổn định.
 
-## Unique and check constraints
+## Ràng buộc duy nhất và kiểm tra
 
-- Case-insensitive unique email; unique `student_code` and CCCD; unique facility codes within parent; unique `(room_id, billing_month, invoice_type)`; unique `(entity_type, entity_id, version_no)`.
-- Partial unique application index for statuses PENDING/UNDER_REVIEW/APPROVED per Student/period.
-- Checks: capacity in 4/6/8; nonnegative currency and kWh; dates ordered; `paid_at` iff paid; invoice has exactly one payer target; meter end >= start.
-- Unique identifiers remain reserved for soft-deleted records so restore cannot collide.
-- Room-move/early-checkout differences use separate financial adjustment rows (CHARGE/REFUND) with reasons and settlement state; they do not rewrite paid payment events.
+- Email duy nhất không phân biệt hoa thường; `student_code` và CCCD duy nhất; mã cơ sở vật chất duy nhất trong đối tượng cha; `(room_id, billing_month, invoice_type)` duy nhất; `(entity_type, entity_id, version_no)` duy nhất.
+- Chỉ mục duy nhất từng phần cho đơn có trạng thái PENDING/UNDER_REVIEW/APPROVED theo từng sinh viên/đợt.
+- Kiểm tra: sức chứa thuộc 4/6/8; tiền và kWh không âm; ngày theo đúng thứ tự; `paid_at` tồn tại khi và chỉ khi đã thanh toán; hóa đơn có đúng một đối tượng thanh toán; chỉ số cuối >= chỉ số đầu.
+- Định danh duy nhất vẫn được dành riêng cho bản ghi đã xóa mềm để tránh xung đột khi khôi phục.
+- Chênh lệch do chuyển phòng/trả phòng sớm dùng các dòng điều chỉnh tài chính riêng (CHARGE/REFUND) kèm lý do và trạng thái quyết toán; không ghi lại các sự kiện thanh toán đã trả.
 
-## Indexing
+## Chỉ mục
 
-Index FK columns and fields used in authorization/filtering: normalized email, student_code, CCCD; facility parent/status; application student/period/status; contract student/status; invoice room/student/status/due date; incident status/created_at; audit entity/time/actor; versions entity/id/number. Avoid GIN indexes on snapshots unless query evidence requires JSONB search.
+Đánh chỉ mục cột khóa ngoại và các trường dùng để phân quyền/lọc: email chuẩn hóa, student_code, CCCD; đối tượng cha/trạng thái cơ sở vật chất; sinh viên/đợt/trạng thái đơn; sinh viên/trạng thái hợp đồng; phòng/sinh viên/trạng thái/ngày đến hạn hóa đơn; trạng thái/created_at phản ánh; thực thể/thời gian/người thực hiện kiểm toán; thực thể/id/số phiên bản. Tránh chỉ mục GIN trên bản chụp trừ khi bằng chứng truy vấn cho thấy cần tìm kiếm JSONB.
 
-## JSONB snapshots
+## Bản chụp JSONB
 
-Only Student, Room, Application, Contract, Invoice have full JSON snapshots. Snapshots include safe business fields and `snapshot_schema_version`; no password/session secrets. Current columns remain normalized and queryable; JSONB is history, not a second current database.
+Chỉ Student, Room, Application, Contract, Invoice có bản chụp JSON đầy đủ. Bản chụp chứa các trường nghiệp vụ an toàn và `snapshot_schema_version`; không chứa mật khẩu/bí mật phiên. Các cột hiện tại vẫn được chuẩn hóa và có thể truy vấn; JSONB là lịch sử, không phải cơ sở dữ liệu hiện tại thứ hai.
 
-## Version numbering and concurrency
+## Đánh số phiên bản và xử lý đồng thời
 
-Use a non-null `version_id` on versioned current rows and ORM version counter. In one transaction, lock/read current version, check client `expected_version`, increment, insert snapshot/audit, commit. Unique version index protects duplicate numbers. Non-versioned rows still have audit/event history.
+Dùng `version_id` khác null trên các dòng hiện tại có phiên bản và bộ đếm phiên bản ORM. Trong một giao dịch, khóa/đọc phiên bản hiện tại, kiểm tra `expected_version` từ client, tăng phiên bản, thêm bản chụp/kiểm toán rồi commit. Chỉ mục phiên bản duy nhất ngăn số phiên bản trùng lặp. Các dòng không có phiên bản vẫn có lịch sử kiểm toán/sự kiện.
 
-## Referential integrity and restore
+## Toàn vẹn tham chiếu và khôi phục
 
-Restore checks parent active, unique code free, capacity valid, no active conflict, and contractual/financial rules. A constraint failure rolls back current row and all history writes. Invoice/payment history is immutable; correction uses void/adjustment.
+Khi khôi phục, kiểm tra đối tượng cha đang hoạt động, mã duy nhất chưa được dùng, sức chứa hợp lệ, không có xung đột đang hoạt động và các quy tắc hợp đồng/tài chính. Nếu vi phạm ràng buộc, hoàn tác dòng hiện tại và mọi thay đổi lịch sử. Lịch sử hóa đơn/thanh toán là bất biến; việc sửa sai dùng hủy/điều chỉnh.
 
-## Capacity race example
+## Ví dụ tranh chấp sức chứa
 
-Room capacity 4 has 3 residents/reservations. Two Managers approve different Students concurrently. A pre-check alone could see 3 in both transactions. Lock room row (or use an atomic reserved count with check) then count/recheck and create exactly one reservation; the second transaction must select another room or reject. This invariant is separate from optimistic row edits because it spans multiple Student/application rows.
+Phòng có sức chứa 4 đang có 3 người ở/chỗ đặt trước. Hai người quản lý đồng thời duyệt các sinh viên khác nhau. Nếu chỉ kiểm tra trước, cả hai giao dịch có thể cùng thấy số 3. Khóa dòng phòng (hoặc dùng bộ đếm đặt chỗ nguyên tử có kiểm tra), sau đó đếm/kiểm tra lại và tạo đúng một chỗ đặt; giao dịch thứ hai phải chọn phòng khác hoặc từ chối. Bất biến này tách biệt với sửa dòng bằng khóa lạc quan vì nó liên quan đến nhiều dòng sinh viên/đơn.
 
-## Suggested verification scenarios
+## Các kịch bản xác minh đề xuất
 
-1. Duplicate student code/CCCD rejected at DB boundary.
-2. Two active applications rejected by partial unique index.
-3. Concurrent last-slot allocation cannot exceed capacity.
-4. Failed audit insert rolls back business mutation and JSONB snapshot.
-5. Restore duplicate room code fails without partial changes.
-6. Stale ORM version raises conflict; API maps to HTTP 409.
-7. Payment event cannot be deleted or overwritten by restoring older invoice snapshot.
+1. Mã sinh viên/CCCD trùng bị từ chối tại ranh giới DB.
+2. Hai đơn đang hoạt động bị từ chối bởi chỉ mục duy nhất từng phần.
+3. Phân bổ đồng thời chỗ cuối không thể vượt sức chứa.
+4. Lỗi thêm kiểm toán khiến thay đổi nghiệp vụ và bản chụp JSONB được hoàn tác.
+5. Khôi phục mã phòng trùng thất bại mà không để lại thay đổi một phần.
+6. Phiên bản ORM cũ gây xung đột; API ánh xạ sang HTTP 409.
+7. Không thể xóa hoặc ghi đè sự kiện thanh toán bằng cách khôi phục bản chụp hóa đơn cũ.
