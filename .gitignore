@@ -5,6 +5,7 @@
 **/.env
 **/.env.*
 !**/.env.example
+.nicegui/
 
 # Thông tin xác thực và khóa riêng
 credentials/
