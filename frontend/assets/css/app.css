@@ -739,12 +739,16 @@ progress::-moz-progress-bar {
     top: var(--preview-height);
     left: 0;
     z-index: 50;
+    visibility: hidden;
+    pointer-events: none;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transition: transform 0.2s ease, visibility 0.2s ease;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.08);
   }
 
   .site-sidebar.open {
+    visibility: visible;
+    pointer-events: auto;
     transform: translateX(0);
   }
 

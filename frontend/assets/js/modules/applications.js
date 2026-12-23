@@ -91,18 +91,23 @@ export async function renderApplications(container, context) {
       error.textContent = "";
       submit.disabled = true;
       try {
-        const matched = enriched.find((p) => p.academicYear === yearSelect.value && p.termName.toLowerCase().includes(termSelect.value === "HK1" ? "1" : termSelect.value === "HK2" ? "2" : "hè")) || periods[0];
+        const termNeedle = termSelect.value === "HK1" ? "1" : termSelect.value === "HK2" ? "2" : "hè";
+        const matched = enriched.find(
+          (p) => p.academicYear === yearSelect.value && p.termName.toLowerCase().includes(termNeedle)
+        );
+        if (!matched) {
+          throw new Error("Học kỳ và năm học bạn chọn hiện chưa mở đăng ký.");
+        }
         await context.api.request("/applications", {
           method: "POST",
           body: {
-            period_id: matched.id,
-            term: termSelect.value,
-            academic_year: yearSelect.value,
+            stay_period_id: matched.id,
             desired_capacity: Number(capSelect.value),
           },
         });
         status.className = "success";
         status.textContent = "Đã gửi đơn đăng ký thành công.";
+        await renderApplications(container, context);
       } catch (failure) {
         error.textContent = failureMessage(failure);
       } finally {
@@ -120,8 +125,9 @@ export async function renderApplications(container, context) {
   }
 
   for (const app of applications) {
-    const period = periods.find((p) => p.id === app.period_id);
-    const { academicYear, termName } = splitPeriodInfo(period || { name: app.period_id });
+    const periodId = app.stay_period_id ?? app.period_id;
+    const period = periods.find((p) => p.id === periodId);
+    const { academicYear, termName } = splitPeriodInfo(period || { name: app.stay_period_name || periodId });
     const card = element("article", undefined, "record");
     const head = element("div", undefined, "record-head");
     const left = element("div");
@@ -150,9 +156,11 @@ export async function renderApplications(container, context) {
       cancelBtn.addEventListener("click", async () => {
         if (!context.confirm("Xác nhận hủy đơn đăng ký này?")) return;
         try {
-          await context.api.request(`/applications/${encodeURIComponent(app.id)}/cancel`, { method: "POST", body: {} });
-          fb.status.className = "success";
-          fb.status.textContent = "Đã hủy đơn.";
+          await context.api.request(`/applications/${encodeURIComponent(app.id)}/cancel`, {
+            method: "POST",
+            body: { expected_version: app.version_id ?? app.version ?? 1 },
+          });
+          await renderApplications(container, context);
         } catch (err) {
           fb.error.textContent = failureMessage(err);
         }

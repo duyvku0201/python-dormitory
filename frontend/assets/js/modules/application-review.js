@@ -1,6 +1,12 @@
 import { allPages, element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
-import { makeForm } from "./manager-ui.js";
+import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
+
+function toIsoDateTime(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) throw new Error("Hạn thanh toán không hợp lệ.");
+  return date.toISOString();
+}
 
 export async function renderApplicationReview(container, context, filter = "") {
   const { section, loading } = startPage(container, "Xét duyệt đơn nội trú");
@@ -57,8 +63,7 @@ export async function renderApplicationReview(container, context, filter = "") {
     card.append(
       head,
       infoGrid([
-        ["Giới tính", stu ? enumLabel(stu.gender) : "—"],
-        ["Kỳ nội trú", app.period_id],
+        ["Kỳ nội trú", app.stay_period_name || app.stay_period_id || "—"],
         ["Sức chứa mong muốn", `${app.desired_capacity || "—"} người`],
         ["Khu ưu tiên", app.preferred_zone_id || "Không yêu cầu"],
         ["Ngày nộp", formatDate(app.submitted_at)],
@@ -66,7 +71,20 @@ export async function renderApplicationReview(container, context, filter = "") {
       ])
     );
 
-    if (["PENDING", "UNDER_REVIEW"].includes(app.status)) {
+    if (app.status === "PENDING") {
+      const actionRow = element("div", undefined, "inline-action-row");
+      actionRow.append(
+        actionButton("Bắt đầu xem xét", async () => {
+          const reason = reasonFor(context, "Ghi chú tiếp nhận xem xét:") || "Tiếp nhận xem xét đơn";
+          await context.api.request(`/applications/${encodeURIComponent(app.id)}/review`, {
+            method: "POST",
+            body: { expected_version: app.version_id, reason },
+          });
+          await renderApplicationReview(container, context, filter);
+        }, context)
+      );
+      card.append(actionRow);
+    } else if (app.status === "UNDER_REVIEW") {
       const options = await context.api.request(`/applications/${encodeURIComponent(app.id)}/room-options`);
       const rooms = options.items || [];
 
@@ -81,15 +99,20 @@ export async function renderApplicationReview(container, context, filter = "") {
       approvePanel.append(
         makeForm(
           [
-            { name: "room_id", label: "Phòng phân bổ", choices: rooms.map((r) => [r.id, `${r.code} (${r.capacity} chỗ)`]) },
-            { name: "due_at", label: "Hạn thanh toán", type: "date" },
+            { name: "room_id", label: "Phòng phân bổ", choices: rooms.map((r) => [r.id, `${r.code} (${r.occupancy ?? 0}/${r.capacity} chỗ)`]) },
+            { name: "due_at", label: "Hạn thanh toán", type: "datetime-local" },
             { name: "reason", label: "Ghi chú / Lý do duyệt" },
           ],
           "Xác nhận duyệt",
           async (values) => {
             await context.api.request(`/applications/${encodeURIComponent(app.id)}/approve`, {
               method: "POST",
-              body: { ...values, expected_version: app.version_id ?? app.version ?? 1 },
+              body: {
+                room_id: values.room_id,
+                due_at: toIsoDateTime(values.due_at),
+                reason: values.reason.trim(),
+                expected_version: app.version_id,
+              },
             });
             await renderApplicationReview(container, context, filter);
           },
@@ -106,7 +129,7 @@ export async function renderApplicationReview(container, context, filter = "") {
           async (values) => {
             await context.api.request(`/applications/${encodeURIComponent(app.id)}/reject`, {
               method: "POST",
-              body: { ...values, expected_version: app.version_id ?? app.version ?? 1 },
+              body: { reason: values.reason.trim(), expected_version: app.version_id },
             });
             await renderApplicationReview(container, context, filter);
           },

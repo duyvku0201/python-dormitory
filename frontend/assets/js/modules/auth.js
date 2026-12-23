@@ -187,7 +187,7 @@ function buildRegisterForm(container, context) {
   field(form, "phone_number", "Số điện thoại", "tel", { autocomplete: "tel", placeholder: "0905xxxxxx" });
   field(form, "faculty", "Khoa", "text", { placeholder: "Công nghệ thông tin" });
   field(form, "class_name", "Lớp", "text", { placeholder: "24IT1" });
-  field(form, "cohort", "Khóa học", "text", { placeholder: "K24" });
+  field(form, "academic_year", "Khóa học", "text", { placeholder: "K24" });
   field(form, "address", "Địa chỉ thường trú", "text", { autocomplete: "street-address", placeholder: "Số nhà, đường, tỉnh/thành", fullWidth: true });
 
   const error = document.createElement("p");
@@ -214,10 +214,19 @@ function buildRegisterForm(container, context) {
     submit.textContent = "Đang tạo tài khoản...";
     try {
       const values = new FormData(form);
-      const body = Object.fromEntries(
-        Array.from(values.entries(), ([k, v]) => [k, typeof v === "string" ? v.trim() : v])
-      );
-      const data = await context.api.request("/auth/register", { method: "POST", body });
+      const email = String(values.get("email") || "").trim();
+      const password = String(values.get("password") || "");
+      const profile = {};
+      for (const key of [
+        "student_code", "full_name", "cccd", "date_of_birth",
+        "gender", "phone_number", "address", "faculty", "class_name", "academic_year",
+      ]) {
+        profile[key] = String(values.get(key) || "").trim();
+      }
+      const data = await context.api.request("/auth/register", {
+        method: "POST",
+        body: { email, password, profile },
+      });
       if (data?.user) {
         context.auth.setSession(data);
         context.afterSession();

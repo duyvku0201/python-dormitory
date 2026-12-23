@@ -137,11 +137,10 @@ export async function renderFacilities(container, context) {
             element("strong", `Phòng ${r.code}`),
             statusBadge(r.availability_status || r.operational_status, enumLabel(r.availability_status || r.operational_status))
           );
-          const used = (r.occupied_beds || 0) + (r.reserved_beds || 0);
+          const used = Number(r.occupancy ?? 0);
           rCard.append(
             rHead,
-            element("div", `Sức chứa: ${used} / ${r.capacity} chỗ`, "record-sub"),
-            element("div", `Đang ở: ${r.occupied_beds || 0} · Giữ chỗ: ${r.reserved_beds || 0}`, "record-sub")
+            element("div", `Đang sử dụng: ${used} / ${r.capacity} chỗ`, "record-sub")
           );
           grid.append(rCard);
         }

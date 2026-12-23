@@ -12,41 +12,43 @@ export async function renderContract(container, context) {
   }
 
   for (const contract of contracts) {
+    const roomLabel = contract.room?.code || contract.current_room_id || "—";
     const card = element("article", undefined, "record");
     const head = element("div", undefined, "record-head");
     const left = element("div");
     left.append(
-      element("h2", `Phòng ${contract.room_code || contract.room_id || "—"}`, "record-title"),
+      element("h2", `Phòng ${roomLabel}`, "record-title"),
       element("div", `Mã hợp đồng: ${contract.id}`, "record-sub mono")
     );
-    head.append(headLeftWrap(left), statusBadge(contract.status, enumLabel(contract.status)));
+    head.append(left, statusBadge(contract.status, enumLabel(contract.status)));
     card.append(
       head,
       infoGrid([
         ["Mã đơn liên kết", contract.application_id],
-        ["Kỳ nội trú", contract.period_id],
-        ["Ngày bắt đầu", formatDate(contract.start_date)],
-        ["Ngày kết thúc", formatDate(contract.end_date)],
-        ["Ngày duyệt", formatDate(contract.approved_at)],
+        ["Kỳ nội trú", contract.stay_period_id],
+        ["Ngày bắt đầu", formatDate(contract.starts_on)],
+        ["Ngày kết thúc", formatDate(contract.ends_on)],
+        ["Phiên bản", contract.version_id ?? "—"],
       ])
     );
 
-    if (["ACTIVE", "PENDING_PAYMENT"].includes(contract.status)) {
+    if (contract.status === "ACTIVE") {
       const box = element("details");
       box.append(element("summary", "Gửi yêu cầu chuyển phòng"));
       const form = element("form");
       const { items: rooms } = await context.api.request(`/contracts/${encodeURIComponent(contract.id)}/transfer-room-options`);
 
-      const roomLabel = element("label", "Phòng đích mong muốn");
+      const roomLabelEl = element("label", "Phòng đích mong muốn");
       const roomSelect = element("select");
-      roomSelect.name = "to_room_id";
+      roomSelect.name = "target_room_id";
       roomSelect.required = true;
       for (const r of rooms || []) {
-        const opt = element("option", `${r.code} (${r.capacity} chỗ · còn ${Math.max(0, r.capacity - (r.occupied_beds || 0) - (r.reserved_beds || 0))})`);
+        const occ = Number(r.occupancy ?? 0);
+        const opt = element("option", `${r.code} (${occ}/${r.capacity} chỗ)`);
         opt.value = r.id;
         roomSelect.append(opt);
       }
-      roomLabel.append(roomSelect);
+      roomLabelEl.append(roomSelect);
 
       const reasonLabel = element("label", "Lý do chuyển phòng");
       const reasonInput = element("input");
@@ -58,7 +60,7 @@ export async function renderContract(container, context) {
       const submit = element("button", "Gửi yêu cầu", "button");
       submit.type = "submit";
       const fb = feedback();
-      form.append(roomLabel, reasonLabel, submit, fb.status, fb.error);
+      form.append(roomLabelEl, reasonLabel, submit, fb.status, fb.error);
       box.append(form);
 
       form.addEventListener("submit", async (e) => {
@@ -69,7 +71,11 @@ export async function renderContract(container, context) {
         try {
           await context.api.request(`/contracts/${encodeURIComponent(contract.id)}/transfer-requests`, {
             method: "POST",
-            body: { to_room_id: roomSelect.value, reason: reasonInput.value.trim() },
+            body: {
+              expected_version: contract.version_id,
+              target_room_id: roomSelect.value,
+              reason: reasonInput.value.trim(),
+            },
           });
           fb.status.className = "success";
           fb.status.textContent = "Đã gửi yêu cầu chuyển phòng, vui lòng chờ Quản lý xét duyệt.";
@@ -86,5 +92,3 @@ export async function renderContract(container, context) {
     section.append(card);
   }
 }
-
-function headLeftWrap(node) { return node; }

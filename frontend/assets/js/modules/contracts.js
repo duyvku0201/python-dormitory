@@ -36,33 +36,35 @@ export async function renderManagerContracts(container, context) {
         head,
         infoGrid([
           ["Mã yêu cầu", tr.id],
-          ["Ngày gửi", formatDate(tr.requested_at)],
+          ["Ngày gửi", formatDate(tr.created_at || tr.requested_at)],
           ["Lý do sinh viên", tr.reason],
         ])
       );
 
-      const actions = element("div", undefined, "record-actions");
-      actions.append(
-        actionButton("Duyệt chuyển phòng", async () => {
-          const reason = reasonFor(context, "Nhập ghi chú duyệt chuyển phòng:");
-          if (!reason) return;
-          await context.api.request(`/transfer-requests/${encodeURIComponent(tr.id)}/approve`, {
-            method: "POST",
-            body: { expected_version: ct?.version_id ?? ct?.version ?? 1, reason },
-          });
-          await renderManagerContracts(container, context);
-        }, context),
-        actionButton("Từ chối", async () => {
-          const reason = reasonFor(context, "Nhập lý do từ chối chuyển phòng:");
-          if (!reason) return;
-          await context.api.request(`/transfer-requests/${encodeURIComponent(tr.id)}/reject`, {
-            method: "POST",
-            body: { expected_version: ct?.version_id ?? ct?.version ?? 1, reason },
-          });
-          await renderManagerContracts(container, context);
-        }, context)
-      );
-      card.append(actions);
+      if (ct) {
+        const actions = element("div", undefined, "record-actions");
+        actions.append(
+          actionButton("Duyệt chuyển phòng", async () => {
+            const reason = reasonFor(context, "Nhập ghi chú duyệt chuyển phòng:");
+            if (!reason) return;
+            await context.api.request(`/transfer-requests/${encodeURIComponent(tr.id)}/approve`, {
+              method: "POST",
+              body: { expected_version: ct.version_id, reason },
+            });
+            await renderManagerContracts(container, context);
+          }, context),
+          actionButton("Từ chối", async () => {
+            const reason = reasonFor(context, "Nhập lý do từ chối chuyển phòng:");
+            if (!reason) return;
+            await context.api.request(`/transfer-requests/${encodeURIComponent(tr.id)}/reject`, {
+              method: "POST",
+              body: { expected_version: ct.version_id, reason },
+            });
+            await renderManagerContracts(container, context);
+          }, context)
+        );
+        card.append(actions);
+      }
       section.append(card);
     }
   }
@@ -75,53 +77,120 @@ export async function renderManagerContracts(container, context) {
   }
 
   for (const c of contracts) {
+    const roomName = c.room?.code || roomMap.get(c.current_room_id) || c.current_room_id || "—";
     const card = element("article", undefined, "record");
     const head = element("div", undefined, "record-head");
     const left = element("div");
     left.append(
       element("h3", studentMap.get(c.student_id) || c.student_id, "record-title"),
-      element("div", `Hợp đồng: ${c.id} · Phòng ${c.room_code || roomMap.get(c.room_id) || c.room_id}`, "record-sub mono")
+      element("div", `Hợp đồng: ${c.id} · Phòng ${roomName}`, "record-sub mono")
     );
     head.append(left, statusBadge(c.status, enumLabel(c.status)));
 
     card.append(
       head,
       infoGrid([
-        ["Kỳ nội trú", c.period_id],
-        ["Ngày bắt đầu", formatDate(c.start_date)],
-        ["Ngày kết thúc", formatDate(c.end_date)],
-        ["Ngày duyệt", formatDate(c.approved_at)],
+        ["Kỳ nội trú", c.stay_period_id],
+        ["Ngày bắt đầu", formatDate(c.starts_on)],
+        ["Ngày kết thúc", formatDate(c.ends_on)],
+        ["Phiên bản", c.version_id ?? "—"],
       ])
     );
 
-    const actionsBox = element("details");
-    actionsBox.append(element("summary", "Thao tác hợp đồng (Checkout / Chấm dứt / Hủy)"));
-    actionsBox.append(
+    const actionRow = element("div", undefined, "inline-action-row");
+    const checkoutBtn = element("button", "Checkout (Trả phòng)", "action-tab-btn");
+    checkoutBtn.type = "button";
+    const termBtn = element("button", "Chấm dứt hợp đồng", "action-tab-btn btn-danger-ghost");
+    termBtn.type = "button";
+    const cancelBtn = element("button", "Hủy quá hạn 7 ngày", "action-tab-btn");
+    cancelBtn.type = "button";
+
+    const checkoutPanel = element("div", undefined, "action-tab-panel");
+    checkoutPanel.hidden = true;
+    checkoutPanel.append(
       makeForm(
         [
-          {
-            name: "action",
-            label: "Chọn thao tác",
-            choices: [
-              ["checkout", "Xác nhận Checkout (Trả phòng)"],
-              ["terminate", "Chấm dứt do vi phạm"],
-              ["confirm-cancel", "Xác nhận hủy quá hạn 7 ngày"],
-            ],
-          },
+          { name: "effective_on", label: "Ngày hiệu lực", type: "date" },
+          { name: "end_kwh", label: "Chỉ số điện chốt", type: "number" },
           { name: "reason", label: "Lý do / Ghi chú" },
         ],
-        "Thực hiện",
+        "Xác nhận Checkout",
         async (values) => {
-          await context.api.request(`/contracts/${encodeURIComponent(c.id)}/${values.action}`, {
+          await context.api.request(`/contracts/${encodeURIComponent(c.id)}/checkout`, {
             method: "POST",
-            body: { expected_version: c.version_id ?? c.version ?? 1, reason: values.reason },
+            body: {
+              expected_version: c.version_id,
+              effective_on: values.effective_on,
+              end_kwh: Number(values.end_kwh),
+              reason: values.reason.trim(),
+            },
           });
           await renderManagerContracts(container, context);
         },
         context
       )
     );
-    card.append(actionsBox);
+
+    const termPanel = element("div", undefined, "action-tab-panel");
+    termPanel.hidden = true;
+    termPanel.append(
+      makeForm(
+        [
+          { name: "effective_on", label: "Ngày hiệu lực", type: "date" },
+          { name: "reason", label: "Lý do chấm dứt" },
+        ],
+        "Xác nhận chấm dứt",
+        async (values) => {
+          await context.api.request(`/contracts/${encodeURIComponent(c.id)}/terminate`, {
+            method: "POST",
+            body: {
+              expected_version: c.version_id,
+              effective_on: values.effective_on,
+              reason: values.reason.trim(),
+            },
+          });
+          await renderManagerContracts(container, context);
+        },
+        context
+      )
+    );
+
+    const cancelPanel = element("div", undefined, "action-tab-panel");
+    cancelPanel.hidden = true;
+    cancelPanel.append(
+      makeForm(
+        [{ name: "reason", label: "Lý do hủy quá hạn 7 ngày" }],
+        "Xác nhận hủy",
+        async (values) => {
+          await context.api.request(`/contracts/${encodeURIComponent(c.id)}/confirm-cancel`, {
+            method: "POST",
+            body: {
+              expected_version: c.version_id,
+              reason: values.reason.trim(),
+            },
+          });
+          await renderManagerContracts(container, context);
+        },
+        context
+      )
+    );
+
+    const togglePanel = (btn, panel) => {
+      const open = panel.hidden;
+      [checkoutPanel, termPanel, cancelPanel].forEach((p) => { p.hidden = true; });
+      [checkoutBtn, termBtn, cancelBtn].forEach((b) => b.classList.remove("active"));
+      if (open) {
+        panel.hidden = false;
+        btn.classList.add("active");
+      }
+    };
+
+    checkoutBtn.addEventListener("click", () => togglePanel(checkoutBtn, checkoutPanel));
+    termBtn.addEventListener("click", () => togglePanel(termBtn, termPanel));
+    cancelBtn.addEventListener("click", () => togglePanel(cancelBtn, cancelPanel));
+
+    actionRow.append(checkoutBtn, termBtn, cancelBtn);
+    card.append(actionRow, checkoutPanel, termPanel, cancelPanel);
     section.append(card);
   }
 }

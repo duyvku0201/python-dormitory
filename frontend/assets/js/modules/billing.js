@@ -2,12 +2,20 @@ import { allPages, element, formatDate, formatVND, startPage, statusBadge } from
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
 
+function toIsoDateTime(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) throw new Error("Ngày giờ không hợp lệ.");
+  return date.toISOString();
+}
+
 export async function renderBilling(container, context) {
   const { section, loading } = startPage(container, "Thu phí & chỉ số điện");
-  const [invoices, rooms, periods, restrictions] = await Promise.all([
+  const [invoices, rooms, periods, students, contracts, restrictions] = await Promise.all([
     allPages(context.api, "/invoices"),
     allPages(context.api, "/rooms"),
     allPages(context.api, "/periods"),
+    allPages(context.api, "/students"),
+    allPages(context.api, "/contracts"),
     context.api.request("/restrictions?status=ACTIVE"),
   ]);
   loading.remove();
@@ -23,17 +31,24 @@ export async function renderBilling(container, context) {
         makeForm(
           [
             { name: "room_id", label: "Phòng", choices: rooms.map((r) => [r.id, `Phòng ${r.code}`]) },
-            { name: "period_id", label: "Kỳ nội trú", choices: periods.map((p) => [p.id, p.name]) },
-            { name: "billing_month", label: "Tháng tính điện", type: "date" },
-            { name: "start_reading", label: "Chỉ số đầu", type: "number" },
-            { name: "end_reading", label: "Chỉ số cuối", type: "number" },
+            { name: "stay_period_id", label: "Kỳ nội trú", choices: periods.map((p) => [p.id, p.name]) },
+            { name: "reading_month", label: "Tháng tính điện", type: "date" },
+            { name: "start_kwh", label: "Chỉ số đầu (kWh)", type: "number" },
+            { name: "end_kwh", label: "Chỉ số cuối (kWh)", type: "number" },
+            { name: "due_at", label: "Hạn thanh toán", type: "datetime-local" },
           ],
           "Lưu chỉ số điện",
           async (values) => {
-            const { room_id, ...body } = values;
+            const { room_id, ...rest } = values;
             await context.api.request(`/rooms/${encodeURIComponent(room_id)}/meter-readings`, {
               method: "POST",
-              body: { ...body, start_reading: Number(body.start_reading), end_reading: Number(body.end_reading) },
+              body: {
+                stay_period_id: rest.stay_period_id,
+                reading_month: rest.reading_month,
+                start_kwh: Number(rest.start_kwh),
+                end_kwh: Number(rest.end_kwh),
+                due_at: toIsoDateTime(rest.due_at),
+              },
             });
             await renderBilling(container, context);
           },
@@ -46,17 +61,33 @@ export async function renderBilling(container, context) {
       build: () =>
         makeForm(
           [
+            { name: "type", label: "Loại hóa đơn", choices: [["ROOM_RENT", "Tiền phòng"], ["WATER", "Tiền nước"], ["ELECTRICITY", "Tiền điện"]] },
             { name: "room_id", label: "Phòng", choices: rooms.map((r) => [r.id, `Phòng ${r.code}`]) },
-            { name: "invoice_type", label: "Loại hóa đơn", choices: [["ROOM_RENT", "Tiền phòng"], ["WATER", "Tiền nước"], ["ELECTRICITY", "Tiền điện"]] },
+            { name: "student_id", label: "Sinh viên (nếu hóa đơn cá nhân)", required: false, choices: [["", "—"], ...students.map((s) => [s.id, `${s.student_code} – ${s.full_name}`])] },
+            { name: "contract_id", label: "Hợp đồng (nếu có)", required: false, choices: [["", "—"], ...contracts.map((c) => [c.id, `${c.id}`])] },
             { name: "amount", label: "Số tiền (VNĐ)", type: "number" },
-            { name: "due_date", label: "Hạn thanh toán", type: "date" },
+            { name: "period_start", label: "Từ ngày", type: "date" },
+            { name: "period_end", label: "Đến ngày", type: "date" },
+            { name: "due_at", label: "Hạn thanh toán", type: "datetime-local" },
+            { name: "reason", label: "Lý do tạo hóa đơn" },
           ],
           "Tạo hóa đơn",
           async (values) => {
-            await context.api.request("/invoices", {
-              method: "POST",
-              body: { ...values, amount: Number(values.amount) },
-            });
+            if (values.period_end < values.period_start) {
+              throw new Error("Ngày kết thúc phải sau ngày bắt đầu.");
+            }
+            const body = {
+              type: values.type,
+              room_id: values.room_id,
+              amount: Number(values.amount),
+              period_start: values.period_start,
+              period_end: values.period_end,
+              due_at: toIsoDateTime(values.due_at),
+              reason: values.reason.trim(),
+            };
+            if (values.student_id) body.student_id = values.student_id;
+            if (values.contract_id) body.contract_id = values.contract_id;
+            await context.api.request("/invoices", { method: "POST", body });
             await renderBilling(container, context);
           },
           context
@@ -112,6 +143,8 @@ export async function renderBilling(container, context) {
   const tbody = element("tbody");
 
   for (const inv of invoices) {
+    const invType = inv.type || inv.invoice_type;
+    const dueVal = inv.due_at || inv.due_date;
     const tr = element("tr");
     const amt = element("td", formatVND(inv.amount ?? inv.total_amount));
     amt.style.fontWeight = "600";
@@ -124,16 +157,36 @@ export async function renderBilling(container, context) {
     if (inv.status !== "PAID" && inv.status !== "VOID") {
       actRow.append(
         actionButton("Ghi nhận đã thu", async () => {
-          const paidAt = context.prompt("Nhập ngày đã thu (YYYY-MM-DD):", new Date().toISOString().slice(0, 10));
+          const paidAt = context.prompt("Nhập ngày giờ đã thu (YYYY-MM-DDTHH:mm):", new Date().toISOString().slice(0, 16));
           if (!paidAt) return;
           await context.api.request(`/invoices/${encodeURIComponent(inv.id)}/record-payment`, {
             method: "POST",
-            body: { paid_at: paidAt },
+            body: { expected_version: inv.version_id, paid_at: toIsoDateTime(paidAt) },
+          });
+          await renderBilling(container, context);
+        }, context),
+        actionButton("Điều chỉnh", async () => {
+          const amountRaw = context.prompt("Nhập số tiền mới (VNĐ):", String(inv.amount ?? ""));
+          if (amountRaw === null) return;
+          const reason = reasonFor(context, "Lý do điều chỉnh hóa đơn:");
+          if (!reason) return;
+          await context.api.request(`/invoices/${encodeURIComponent(inv.id)}/adjust`, {
+            method: "POST",
+            body: { expected_version: inv.version_id, amount: Number(amountRaw), reason },
+          });
+          await renderBilling(container, context);
+        }, context),
+        actionButton("Hủy hóa đơn", async () => {
+          const reason = reasonFor(context, "Lý do hủy hóa đơn:");
+          if (!reason) return;
+          await context.api.request(`/invoices/${encodeURIComponent(inv.id)}/void`, {
+            method: "POST",
+            body: { expected_version: inv.version_id, reason },
           });
           await renderBilling(container, context);
         }, context)
       );
-    } else if (inv.invoice_type === "ELECTRICITY") {
+    } else if (inv.status === "PAID" && invType === "ELECTRICITY") {
       actRow.append(
         actionButton("Gỡ hạn chế", async () => {
           const reason = reasonFor(context, "Lý do gỡ hạn chế đăng ký:");
@@ -149,9 +202,9 @@ export async function renderBilling(container, context) {
     actTd.append(actRow);
     tr.append(
       element("td", inv.id, "mono"),
-      element("td", enumLabel(inv.invoice_type || inv.type)),
+      element("td", enumLabel(invType)),
       amt,
-      element("td", formatDate(inv.due_date)),
+      element("td", formatDate(dueVal)),
       stTd,
       actTd
     );

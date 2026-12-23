@@ -102,6 +102,10 @@ document.querySelector(".skip-link")?.addEventListener("click", (event) => {
 });
 
 function renderHome(container) {
+  if (auth.user) {
+    context.navigate(auth.user.role === "STUDENT" ? "/student" : "/dashboard");
+    return;
+  }
   renderLogin(container, context);
 }
 
@@ -185,7 +189,8 @@ function getNavGroups() {
 
 function syncLayout() {
   const current = (location.hash.slice(1) || "/").split("?")[0];
-  document.body.classList.toggle("auth-layout", ["/", "/login", "/register"].includes(current));
+  const isAuthPage = ["/login", "/register"].includes(current) || (current === "/" && !auth.user);
+  document.body.classList.toggle("auth-layout", isAuthPage);
   if (topbarTitle) {
     topbarTitle.textContent = ROUTE_TITLES[current] || "Quản lý ký túc xá";
   }

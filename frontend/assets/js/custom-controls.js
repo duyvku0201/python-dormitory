@@ -43,6 +43,18 @@ function enhanceSelect(select) {
   trigger.type = "button";
   trigger.className = "cs-trigger";
   trigger.setAttribute("aria-haspopup", "listbox");
+  // Inherit accessible label from native select / associated label
+  const assocLabel = select.id ? document.querySelector(`label[for="${CSS.escape(select.id)}"]`) : select.closest("label");
+  if (select.getAttribute("aria-label")) {
+    trigger.setAttribute("aria-label", select.getAttribute("aria-label"));
+  } else if (assocLabel) {
+    const clone = assocLabel.cloneNode(true);
+    clone.querySelectorAll("select, input, textarea, button, .cs-wrap, .cd-wrap").forEach((el) => el.remove());
+    const text = clone.textContent.trim();
+    if (text) trigger.setAttribute("aria-label", text);
+  }
+  select.tabIndex = -1;
+  select.setAttribute("aria-hidden", "true");
   const labelSpan = document.createElement("span");
   labelSpan.className = "cs-value";
   const iconSpan = document.createElement("span");
@@ -112,6 +124,9 @@ function enhanceSelect(select) {
   });
 
   select.addEventListener("change", syncLabel);
+  if (select.form) {
+    select.form.addEventListener("reset", () => queueMicrotask(syncLabel));
+  }
   const optObserver = new MutationObserver(syncLabel);
   optObserver.observe(select, { childList: true, attributes: true, subtree: true });
   syncLabel();
@@ -142,6 +157,17 @@ function enhanceDateInput(input) {
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.className = "cd-trigger";
+  const assocLabel = input.id ? document.querySelector(`label[for="${CSS.escape(input.id)}"]`) : input.closest("label");
+  if (input.getAttribute("aria-label")) {
+    trigger.setAttribute("aria-label", input.getAttribute("aria-label"));
+  } else if (assocLabel) {
+    const clone = assocLabel.cloneNode(true);
+    clone.querySelectorAll("select, input, textarea, button, .cs-wrap, .cd-wrap").forEach((el) => el.remove());
+    const text = clone.textContent.trim();
+    if (text) trigger.setAttribute("aria-label", text);
+  }
+  input.tabIndex = -1;
+  input.setAttribute("aria-hidden", "true");
   const valSpan = document.createElement("span");
   valSpan.className = "cd-value";
   const iconSpan = document.createElement("span");
@@ -278,6 +304,9 @@ function enhanceDateInput(input) {
   });
 
   input.addEventListener("change", syncLabel);
+  if (input.form) {
+    input.form.addEventListener("reset", () => queueMicrotask(syncLabel));
+  }
   syncLabel();
 }
 

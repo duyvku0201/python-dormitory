@@ -45,9 +45,7 @@ export async function renderAnnouncements(container, context) {
           method: "POST",
           body: { title: titleInput.value.trim(), body: bodyInput.value.trim() },
         });
-        fb.status.className = "success";
-        fb.status.textContent = "Đã tạo bản nháp thông báo.";
-        form.reset();
+        await renderAnnouncements(container, context);
       } catch (err) {
         fb.error.textContent = failureMessage(err);
       } finally {
@@ -102,8 +100,7 @@ export async function renderAnnouncements(container, context) {
       pubBtn.addEventListener("click", async () => {
         try {
           await context.api.request(`/announcements/${encodeURIComponent(notice.id)}/publish`, { method: "POST", body: {} });
-          fb.status.className = "success";
-          fb.status.textContent = "Đã đăng thông báo.";
+          await renderAnnouncements(container, context);
         } catch (err) {
           fb.error.textContent = failureMessage(err);
         }
@@ -117,8 +114,7 @@ export async function renderAnnouncements(container, context) {
       arcBtn.addEventListener("click", async () => {
         try {
           await context.api.request(`/announcements/${encodeURIComponent(notice.id)}/archive`, { method: "POST", body: {} });
-          fb.status.className = "success";
-          fb.status.textContent = "Đã lưu trữ thông báo.";
+          await renderAnnouncements(container, context);
         } catch (err) {
           fb.error.textContent = failureMessage(err);
         }
