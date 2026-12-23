@@ -1,78 +1,85 @@
-import { enumLabel, errorLabel } from "../localization.js";
+import { element, failureMessage, feedback, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { enumLabel } from "../localization.js";
 
 export async function renderProfile(container, context) {
-  container.replaceChildren();
-  const loading = document.createElement("p");
-  loading.setAttribute("role", "status");
-  loading.textContent = "Đang tải hồ sơ...";
-  container.append(loading);
+  const { section, loading } = startPage(container, "Hồ sơ sinh viên");
   const { student } = await context.api.request("/students/me");
-  const section = document.createElement("section");
-  section.className = "panel";
-  const heading = document.createElement("h1");
-  heading.textContent = "Hồ sơ sinh viên";
-  const details = document.createElement("dl");
-  for (const [key, label] of [
-    ["student_code", "Mã sinh viên"], ["full_name", "Họ và tên"], ["cccd", "CCCD"],
-    ["date_of_birth", "Ngày sinh"], ["gender", "Giới tính"], ["faculty", "Khoa"],
-    ["class_name", "Lớp"], ["academic_year", "Khóa học"]
-  ]) {
-    const term = document.createElement("dt");
-    const description = document.createElement("dd");
-    term.textContent = label;
-    description.textContent = (key === "gender" ? enumLabel(student[key]) : student[key]) || "—";
-    details.append(term, description);
-  }
-  const form = document.createElement("form");
-  for (const [name, label] of [["phone_number", "Số điện thoại"], ["address", "Địa chỉ"]]) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "form-field";
-    const caption = document.createElement("label");
-    caption.htmlFor = name;
-    caption.textContent = label;
-    const input = document.createElement("input");
-    input.id = name;
-    input.name = name;
-    input.value = student[name] || "";
-    input.required = true;
-    wrapper.append(caption, input);
-    form.append(wrapper);
-  }
-  const button = document.createElement("button");
-  button.className = "button";
-  button.type = "submit";
-  button.textContent = "Lưu thay đổi";
-  const status = document.createElement("p");
-  status.setAttribute("role", "status");
-  const error = document.createElement("p");
-  error.className = "error";
-  error.setAttribute("role", "alert");
-  form.append(button, status, error);
+  loading.remove();
+
+  // Identity summary card
+  const identityCard = element("article", undefined, "record");
+  const head = element("div", undefined, "record-head");
+  const headLeft = element("div");
+  headLeft.append(
+    element("h2", student.full_name || "Sinh viên", "record-title"),
+    element("div", `Mã sinh viên: ${student.student_code || "—"}`, "record-sub mono")
+  );
+  head.append(headLeft, statusBadge(student.status || "ACTIVE", enumLabel(student.status || "ACTIVE")));
+  identityCard.append(
+    head,
+    infoGrid([
+      ["Email", student.email],
+      ["Giới tính", enumLabel(student.gender)],
+      ["Ngày sinh", formatDate(student.date_of_birth)],
+      ["Số CCCD", student.cccd_masked || "Đã ẩn"],
+      ["Khoa", student.faculty],
+      ["Lớp", student.class_name],
+      ["Khóa học", student.cohort],
+    ])
+  );
+  section.append(identityCard);
+
+  // Editable contact info card
+  const editCard = element("article", undefined, "record");
+  const editHead = element("div", undefined, "record-head");
+  editHead.append(element("h2", "Thông tin liên hệ được phép cập nhật", "record-title"));
+  editCard.append(editHead);
+
+  const form = element("form");
+  const phoneLabel = element("label", "Số điện thoại");
+  const phoneInput = element("input");
+  phoneInput.type = "tel";
+  phoneInput.name = "phone_number";
+  phoneInput.required = true;
+  phoneInput.value = student.phone_number || student.phone || "";
+  phoneLabel.append(phoneInput);
+
+  const addrLabel = element("label", "Địa chỉ thường trú");
+  const addrInput = element("input");
+  addrInput.type = "text";
+  addrInput.name = "address";
+  addrInput.required = true;
+  addrInput.value = student.address || "";
+  addrLabel.append(addrInput);
+
+  const submit = element("button", "Lưu thay đổi", "button");
+  submit.type = "submit";
+  const { status, error } = feedback();
+  form.append(phoneLabel, addrLabel, submit, status, error);
+  editCard.append(form);
+  section.append(editCard);
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    error.textContent = "";
     status.textContent = "";
-    button.disabled = true;
+    error.textContent = "";
+    submit.disabled = true;
     try {
-      const values = new FormData(form);
       const result = await context.api.request("/students/me", {
         method: "PATCH",
         body: {
-          phone_number: values.get("phone_number").trim(),
-          address: values.get("address").trim(),
-          expected_version: student.version_id
-        }
+          expected_version: student.version_id ?? student.version ?? 1,
+          phone_number: phoneInput.value.trim(),
+          address: addrInput.value.trim(),
+        },
       });
-      student.version_id = result.student.version_id;
-      status.textContent = "Đã lưu hồ sơ.";
+      student.version = result.student?.version ?? (student.version || 1) + 1;
+      status.className = "success";
+      status.textContent = "Đã cập nhật thông tin liên hệ.";
     } catch (failure) {
-      error.textContent = failure.status === 409
-        ? "Hồ sơ đã thay đổi. Vui lòng tải lại trang trước khi lưu."
-        : errorLabel(failure);
+      error.textContent = failureMessage(failure);
     } finally {
-      button.disabled = false;
+      submit.disabled = false;
     }
   });
-  section.append(heading, details, form);
-  container.replaceChildren(section);
 }

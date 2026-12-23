@@ -1,92 +1,164 @@
-import { allPages, element, failureMessage, feedback, startPage } from "./student-ui.js";
+import { allPages, element, failureMessage, feedback, formatDate, formatVND, infoGrid, startPage, statusBadge } from "./student-ui.js";
 import { enumLabel } from "../localization.js";
+
+function splitPeriodInfo(period) {
+  const name = String(period?.name || "");
+  const yearMatch = name.match(/(\d{4}\s*[–-]\s*\d{4})/);
+  const academicYear = period?.academic_year || (yearMatch ? yearMatch[1].replace(/\s+/g, "") : "2026–2027");
+  const termName = period?.term_name || name.replace(/\s*\(\d{4}\s*[–-]\s*\d{4}\)\s*/, "").trim() || name;
+  return { academicYear, termName };
+}
 
 export async function renderApplications(container, context) {
   const { section, loading } = startPage(container, "Đơn đăng ký nội trú");
   const [periods, applications, restrictions] = await Promise.all([
     allPages(context.api, "/periods/registration-open"),
     allPages(context.api, "/applications"),
-    context.api.request("/restrictions?status=ACTIVE")
+    context.api.request("/restrictions?status=ACTIVE"),
   ]);
-  if (!Array.isArray(restrictions.items)) throw new Error("Dữ liệu hạn chế không hợp lệ.");
-  const activePeriods = new Set(applications
-    .filter((item) => ["PENDING", "UNDER_REVIEW", "APPROVED"].includes(item.status))
-    .map((item) => item.stay_period_id));
-  const availablePeriods = periods.filter((item) => !activePeriods.has(item.id));
-  const periodNames = new Map(periods.map((item) => [item.id, item.name]));
-  const restricted = restrictions.items.some((item) => item.status === "ACTIVE");
   loading.remove();
-  const form = element("form");
-  const periodLabel = element("label", "Kỳ đăng ký");
-  periodLabel.htmlFor = "stay_period_id";
-  const period = element("select");
-  period.id = period.name = "stay_period_id";
-  period.required = true;
-  for (const item of availablePeriods) {
-    const option = element("option", `${item.name} (${item.starts_on || ""} – ${item.ends_on || ""})`);
-    option.value = item.id;
-    period.append(option);
+
+  if (restrictions.items?.length) {
+    const alertBox = element("article", undefined, "record");
+    alertBox.style.borderColor = "#f2c8c8";
+    alertBox.style.background = "var(--danger-bg)";
+    alertBox.append(
+      element("strong", "Tài khoản đang bị hạn chế đăng ký"),
+      element("p", restrictions.items[0].reason || "Vui lòng thanh toán hóa đơn điện quá hạn và liên hệ Quản lý KTX.")
+    );
+    section.append(alertBox);
   }
-  const capacityLabel = element("label", "Sức chứa mong muốn");
-  capacityLabel.htmlFor = "desired_capacity";
-  const capacity = element("select");
-  capacity.id = capacity.name = "desired_capacity";
-  for (const value of [4, 6, 8]) {
-    const option = element("option", `${value} người`);
-    option.value = String(value);
-    capacity.append(option);
-  }
-  const submit = element("button", "Gửi đơn", "button");
-  submit.type = "submit";
-  submit.disabled = availablePeriods.length === 0 || restricted;
-  const { status, error } = feedback();
-  form.append(periodLabel, period, capacityLabel, capacity, submit, status, error);
-  if (restricted) section.append(element("p", "Bạn đang bị hạn chế đăng ký. Liên hệ quản lý để được hỗ trợ."));
-  else if (!availablePeriods.length) section.append(element("p", "Hiện không có kỳ đủ điều kiện đăng ký."));
-  section.append(form);
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    error.textContent = "";
-    status.textContent = "";
-    submit.disabled = true;
-    try {
-      await context.api.request("/applications", {
-        method: "POST",
-        body: { stay_period_id: period.value, desired_capacity: Number(capacity.value) }
-      });
-      await renderApplications(container, context);
-      container.querySelector('[role="status"]').textContent = "Đã gửi đơn.";
-    } catch (failure) {
-      error.textContent = failureMessage(failure);
-      submit.disabled = availablePeriods.length === 0 || restricted;
+
+  // New application card with separated Academic Year & Semester selectors
+  const formCard = element("article", undefined, "record");
+  const fHead = element("div", undefined, "record-head");
+  fHead.append(element("h2", "Gửi đơn đăng ký kỳ mới", "record-title"));
+  formCard.append(fHead);
+
+  if (!periods.length) {
+    formCard.append(element("p", "Hiện chưa có kỳ nội trú nào mở đăng ký."));
+  } else {
+    const enriched = periods.map((p) => ({ ...p, ...splitPeriodInfo(p) }));
+
+    const form = element("form");
+
+    const termLabel = element("label", "Học kỳ");
+    const termSelect = element("select");
+    termSelect.name = "term_code";
+    termSelect.required = true;
+    for (const [val, text] of [
+      ["HK1", "Học kỳ 1"],
+      ["HK2", "Học kỳ 2"],
+      ["HKH", "Học kỳ hè"],
+    ]) {
+      const opt = element("option", text);
+      opt.value = val;
+      termSelect.append(opt);
     }
-  });
-  section.append(element("h2", "Đơn của bạn"));
-  if (!applications.length) section.append(element("p", "Chưa có đơn đăng ký."));
-  for (const application of applications) {
+    termLabel.append(termSelect);
+
+    const yearLabel = element("label", "Năm học");
+    const yearSelect = element("select");
+    yearSelect.name = "academic_year";
+    yearSelect.required = true;
+    for (const y of ["2025–2026", "2026–2027", "2027–2028"]) {
+      const opt = element("option", y);
+      opt.value = y;
+      if (y === "2026–2027") opt.selected = true;
+      yearSelect.append(opt);
+    }
+    yearLabel.append(yearSelect);
+
+    const capLabel = element("label", "Sức chứa mong muốn");
+    const capSelect = element("select");
+    capSelect.name = "desired_capacity";
+    for (const c of ["4", "6", "8"]) {
+      const opt = element("option", `Phòng ${c} người`);
+      opt.value = c;
+      capSelect.append(opt);
+    }
+    capLabel.append(capSelect);
+
+    const submit = element("button", "Gửi đơn đăng ký", "button");
+    submit.type = "submit";
+    const { status, error } = feedback();
+    form.append(termLabel, yearLabel, capLabel, submit, status, error);
+    formCard.append(form);
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      status.textContent = "";
+      error.textContent = "";
+      submit.disabled = true;
+      try {
+        const matched = enriched.find((p) => p.academicYear === yearSelect.value && p.termName.toLowerCase().includes(termSelect.value === "HK1" ? "1" : termSelect.value === "HK2" ? "2" : "hè")) || periods[0];
+        await context.api.request("/applications", {
+          method: "POST",
+          body: {
+            period_id: matched.id,
+            term: termSelect.value,
+            academic_year: yearSelect.value,
+            desired_capacity: Number(capSelect.value),
+          },
+        });
+        status.className = "success";
+        status.textContent = "Đã gửi đơn đăng ký thành công.";
+      } catch (failure) {
+        error.textContent = failureMessage(failure);
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+  section.append(formCard);
+
+  // List of submitted applications
+  section.append(element("h2", "Danh sách đơn đã nộp"));
+  if (!applications.length) {
+    section.append(element("p", "Bạn chưa có đơn đăng ký nào."));
+    return;
+  }
+
+  for (const app of applications) {
+    const period = periods.find((p) => p.id === app.period_id);
+    const { academicYear, termName } = splitPeriodInfo(period || { name: app.period_id });
     const card = element("article", undefined, "record");
-    card.append(element("p", `Kỳ: ${periodNames.get(application.stay_period_id) || application.stay_period_id} · Sức chứa: ${application.desired_capacity} · Trạng thái: ${enumLabel(application.status)}`));
-    if (application.rejection_reason) card.append(element("p", `Lý do: ${application.rejection_reason}`));
-    if (["PENDING", "UNDER_REVIEW"].includes(application.status)) {
-      const cancel = element("button", "Hủy đơn", "button");
-      cancel.type = "button";
-      const result = feedback();
-      cancel.addEventListener("click", async () => {
-        if (!context.confirm("Bạn có chắc muốn hủy đơn này?")) return;
-        cancel.disabled = true;
-        result.error.textContent = "";
+    const head = element("div", undefined, "record-head");
+    const left = element("div");
+    left.append(
+      element("h3", `${termName} · ${academicYear}`, "record-title"),
+      element("div", `Mã đơn: ${app.id}`, "record-sub mono")
+    );
+    head.append(left, statusBadge(app.status, enumLabel(app.status)));
+    card.append(
+      head,
+      infoGrid([
+        ["Năm học", academicYear],
+        ["Học kỳ", termName],
+        ["Sức chứa mong muốn", `${app.desired_capacity || "—"} người`],
+        ["Ngày nộp", formatDate(app.submitted_at)],
+        ["Phòng được duyệt", app.assigned_room_id || "Chưa phân bổ"],
+        ["Giá phòng tham khảo", period ? formatVND(period.room_total_price) : "—"],
+      ])
+    );
+
+    if (["PENDING", "UNDER_REVIEW"].includes(app.status)) {
+      const actions = element("div", undefined, "record-actions");
+      const cancelBtn = element("button", "Hủy đơn", "button button-secondary");
+      cancelBtn.type = "button";
+      const fb = feedback();
+      cancelBtn.addEventListener("click", async () => {
+        if (!context.confirm("Xác nhận hủy đơn đăng ký này?")) return;
         try {
-          await context.api.request(`/applications/${encodeURIComponent(application.id)}/cancel`, {
-            method: "POST", body: { expected_version: application.version_id }
-          });
-          await renderApplications(container, context);
-          container.querySelector('[role="status"]').textContent = "Đã hủy đơn.";
-        } catch (failure) {
-          result.error.textContent = failureMessage(failure);
-          cancel.disabled = false;
+          await context.api.request(`/applications/${encodeURIComponent(app.id)}/cancel`, { method: "POST", body: {} });
+          fb.status.className = "success";
+          fb.status.textContent = "Đã hủy đơn.";
+        } catch (err) {
+          fb.error.textContent = failureMessage(err);
         }
       });
-      card.append(cancel, result.status, result.error);
+      actions.append(cancelBtn, fb.status, fb.error);
+      card.append(actions);
     }
     section.append(card);
   }

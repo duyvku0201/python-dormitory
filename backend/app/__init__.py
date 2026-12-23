@@ -1,9 +1,10 @@
 """Flask application package and factory."""
 
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask
+from flask import Flask, request
 
 from app.api import api_blueprint
 from app.config import get_config
@@ -57,4 +58,27 @@ def create_app(environment: str | None = None) -> Flask:
     from app.api.errors import register_error_handlers
 
     register_error_handlers(app)
+
+    allowed_origins = set(
+        os.environ.get(
+            "CORS_ALLOWED_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080"
+        ).split(",")
+    )
+
+    @app.before_request
+    def handle_cors_preflight():
+        if request.method == "OPTIONS":
+            return ("", 204)
+
+    @app.after_request
+    def add_cors_headers(response):
+        origin = request.headers.get("Origin")
+        if origin in allowed_origins:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-CSRF-Token"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
+            response.headers["Vary"] = "Origin"
+        return response
+
     return app

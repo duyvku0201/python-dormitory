@@ -1,63 +1,137 @@
-import { allPages, element, startPage } from "./student-ui.js";
-import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
+import { allPages, element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { makeForm } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
 
-export async function renderApplicationReview(container, context, statusFilter = "") {
+export async function renderApplicationReview(container, context, filter = "") {
   const { section, loading } = startPage(container, "Xét duyệt đơn nội trú");
-  const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
-  const applications = await allPages(context.api, `/applications${query}`);
+  const query = filter ? `?status=${encodeURIComponent(filter)}` : "";
+  const [applications, students] = await Promise.all([
+    allPages(context.api, `/applications${query}`),
+    allPages(context.api, "/students"),
+  ]);
   loading.remove();
-  const filter = makeForm([{
-    name: "status", label: "Trạng thái", required: false, value: statusFilter,
-    choices: [["", "Tất cả"], ["PENDING", "Chờ xử lý"], ["UNDER_REVIEW", "Đang xét"],
-      ["APPROVED", "Đã duyệt"], ["REJECTED", "Từ chối"], ["CANCELLED", "Đã hủy"]]
-  }], "Lọc", async (values) => renderApplicationReview(container, context, values.status), context);
-  section.append(filter);
-  if (!applications.length) section.append(element("p", "Không có đơn phù hợp."));
-  for (const application of applications) {
+
+  const studentMap = new Map(students.map((s) => [s.id, s]));
+
+  section.append(
+    makeForm(
+      [
+        {
+          name: "status",
+          label: "Lọc theo trạng thái",
+          value: filter,
+          required: false,
+          choices: [
+            ["", "Tất cả đơn"],
+            ["PENDING", "Chờ xử lý"],
+            ["UNDER_REVIEW", "Đang xem xét"],
+            ["APPROVED", "Đã duyệt"],
+            ["REJECTED", "Từ chối"],
+            ["CANCELLED", "Đã hủy"],
+          ],
+        },
+      ],
+      "Lọc danh sách",
+      async (values) => renderApplicationReview(container, context, values.status),
+      context
+    )
+  );
+
+  section.append(element("h2", `Danh sách đơn (${applications.length})`));
+  if (!applications.length) {
+    section.append(element("p", "Không có đơn đăng ký phù hợp."));
+    return;
+  }
+
+  for (const app of applications) {
+    const stu = studentMap.get(app.student_id);
     const card = element("article", undefined, "record");
-    card.dataset.entityId = application.id;
-    card.append(element("h2", `Đơn ${application.id}`));
-    card.append(element("p", `Trạng thái: ${enumLabel(application.status)} · Nguyện vọng: ${application.desired_capacity} người`));
-    section.append(card);
-    const { student } = await context.api.request(`/students/${encodeURIComponent(application.student_id)}`);
-    card.append(element("p", `Sinh viên: ${student.student_code} – ${student.full_name} · Giới tính: ${enumLabel(student.gender)}`));
-    if (!["PENDING", "UNDER_REVIEW"].includes(application.status)) continue;
-    const options = await context.api.request(`/applications/${encodeURIComponent(application.id)}/room-options`);
-    const rooms = [...options.items].sort((a, b) => a.code.localeCompare(b.code));
-    if (!rooms.length) card.append(element("p", "Không có phòng phù hợp; có thể từ chối kèm lý do."));
-    else card.append(element("p", "Các phòng dưới đây còn chỗ và phù hợp giới tính tại thời điểm tải; sức chứa là nguyện vọng, không bắt buộc."));
-    const post = async (action, reason, extra = {}) => {
-      await context.api.request(`/applications/${encodeURIComponent(application.id)}/${action}`, {
-        method: "POST", body: { expected_version: application.version_id, reason, ...extra }
+    const head = element("div", undefined, "record-head");
+    const left = element("div");
+    left.append(
+      element("h3", stu ? `${stu.full_name} (${stu.student_code})` : app.student_name || app.student_id, "record-title"),
+      element("div", `Mã đơn: ${app.id}`, "record-sub mono")
+    );
+    head.append(left, statusBadge(app.status, enumLabel(app.status)));
+
+    card.append(
+      head,
+      infoGrid([
+        ["Giới tính", stu ? enumLabel(stu.gender) : "—"],
+        ["Kỳ nội trú", app.period_id],
+        ["Sức chứa mong muốn", `${app.desired_capacity || "—"} người`],
+        ["Khu ưu tiên", app.preferred_zone_id || "Không yêu cầu"],
+        ["Ngày nộp", formatDate(app.submitted_at)],
+        ["Phòng đã gán", app.assigned_room_id || "Chưa gán"],
+      ])
+    );
+
+    if (["PENDING", "UNDER_REVIEW"].includes(app.status)) {
+      const options = await context.api.request(`/applications/${encodeURIComponent(app.id)}/room-options`);
+      const rooms = options.items || [];
+
+      const actionRow = element("div", undefined, "inline-action-row");
+      const approveBtn = element("button", "Duyệt đơn và chọn phòng", "action-tab-btn");
+      approveBtn.type = "button";
+      const rejectBtn = element("button", "Từ chối đơn", "action-tab-btn btn-danger-ghost");
+      rejectBtn.type = "button";
+
+      const approvePanel = element("div", undefined, "action-tab-panel");
+      approvePanel.hidden = true;
+      approvePanel.append(
+        makeForm(
+          [
+            { name: "room_id", label: "Phòng phân bổ", choices: rooms.map((r) => [r.id, `${r.code} (${r.capacity} chỗ)`]) },
+            { name: "due_at", label: "Hạn thanh toán", type: "date" },
+            { name: "reason", label: "Ghi chú / Lý do duyệt" },
+          ],
+          "Xác nhận duyệt",
+          async (values) => {
+            await context.api.request(`/applications/${encodeURIComponent(app.id)}/approve`, {
+              method: "POST",
+              body: { ...values, expected_version: app.version_id ?? app.version ?? 1 },
+            });
+            await renderApplicationReview(container, context, filter);
+          },
+          context
+        )
+      );
+
+      const rejectPanel = element("div", undefined, "action-tab-panel");
+      rejectPanel.hidden = true;
+      rejectPanel.append(
+        makeForm(
+          [{ name: "reason", label: "Lý do từ chối" }],
+          "Xác nhận từ chối",
+          async (values) => {
+            await context.api.request(`/applications/${encodeURIComponent(app.id)}/reject`, {
+              method: "POST",
+              body: { ...values, expected_version: app.version_id ?? app.version ?? 1 },
+            });
+            await renderApplicationReview(container, context, filter);
+          },
+          context
+        )
+      );
+
+      approveBtn.addEventListener("click", () => {
+        const open = approvePanel.hidden;
+        approvePanel.hidden = !open;
+        rejectPanel.hidden = true;
+        approveBtn.classList.toggle("active", open);
+        rejectBtn.classList.remove("active");
       });
-      await renderApplicationReview(container, context, statusFilter);
-    };
-    if (application.status === "PENDING") {
-      card.append(actionButton("Bắt đầu xét duyệt", async () => {
-        const reason = reasonFor(context, "Lý do bắt đầu xét duyệt:");
-        if (reason && context.confirm("Chuyển đơn sang trạng thái đang xét?")) await post("review", reason);
-      }, context));
+      rejectBtn.addEventListener("click", () => {
+        const open = rejectPanel.hidden;
+        rejectPanel.hidden = !open;
+        approvePanel.hidden = true;
+        rejectBtn.classList.toggle("active", open);
+        approveBtn.classList.remove("active");
+      });
+
+      actionRow.append(approveBtn, rejectBtn);
+      card.append(actionRow, approvePanel, rejectPanel);
     }
-    card.append(actionButton("Từ chối đơn", async () => {
-      const reason = reasonFor(context, "Lý do từ chối:");
-      if (reason && context.confirm("Xác nhận từ chối đơn?")) await post("reject", reason);
-    }, context));
-    if (application.status === "UNDER_REVIEW" && rooms.length) {
-      card.append(makeForm([
-        { name: "room_id", label: "Phòng đủ điều kiện", choices: [["", "Chọn phòng"], ...rooms.map((room) => [
-          room.id, `${room.zone_code} / ${room.floor_code} / ${room.code} · ${room.occupancy}/${room.capacity} chỗ · ${enumLabel(room.effective_gender_designation) || "Không giới hạn"}`
-        ])] },
-        { name: "due_at", label: "Hạn thanh toán", type: "datetime-local" },
-        { name: "reason", label: "Lý do duyệt", type: "textarea" }
-      ], "Duyệt và phân phòng", async (values) => {
-        if (!values.reason.trim()) throw new Error("Vui lòng nhập lý do duyệt.");
-        const due = new Date(values.due_at);
-        if (!values.due_at || Number.isNaN(due.getTime())) throw new Error("Hạn thanh toán không hợp lệ.");
-        if (context.confirm("Duyệt đơn, giữ phòng và lập hóa đơn?")) {
-          await post("approve", values.reason.trim(), { room_id: values.room_id, due_at: due.toISOString() });
-        }
-      }, context, "approve"));
-    }
+    section.append(card);
   }
 }

@@ -1,103 +1,133 @@
-import { allPages, element, startPage } from "./student-ui.js";
-import { actionButton, makeForm, reasonFor, showError } from "./manager-ui.js";
+import { allPages, element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
+import { enumLabel } from "../localization.js";
 
-const genders = [["FEMALE", "Nữ"], ["MALE", "Nam"]];
-
-function studentFields(student = {}, includeCreation = false) {
-  const fields = [
-    { name: "student_code", label: "Mã sinh viên", value: student.student_code },
-    { name: "full_name", label: "Họ và tên", value: student.full_name },
-    { name: "cccd", label: "CCCD", value: student.cccd },
-    { name: "gender", label: "Giới tính", choices: genders, value: student.gender || "FEMALE" },
-    { name: "phone_number", label: "Số điện thoại", type: "tel", value: student.phone_number },
-    { name: "address", label: "Địa chỉ", value: student.address },
-    { name: "faculty", label: "Khoa", value: student.faculty },
-    { name: "class_name", label: "Lớp", value: student.class_name }
-  ];
-  if (includeCreation) {
-    fields.unshift({ name: "user_id", label: "ID tài khoản sinh viên" });
-    fields.push(
-      { name: "date_of_birth", label: "Ngày sinh", type: "date" },
-      { name: "academic_year", label: "Khóa học" }
-    );
-  }
-  return fields;
-}
-
-export async function renderStudents(container, context, search = "") {
+export async function renderStudents(container, context, q = "") {
   const { section, loading } = startPage(container, "Quản lý sinh viên");
-  const query = search ? `?search=${encodeURIComponent(search)}` : "";
+  const query = q ? `?search=${encodeURIComponent(q)}` : "";
   const students = await allPages(context.api, `/students${query}`);
   loading.remove();
-  const refresh = () => renderStudents(container, context, search);
-  section.append(makeForm([{ name: "search", label: "Tìm theo tên hoặc mã", value: search, required: false }],
-    "Tìm kiếm", async (values) => renderStudents(container, context, values.search.trim()), context));
-  const create = element("details");
-  create.append(element("summary", "Thêm hồ sơ cho tài khoản"), makeForm(studentFields({}, true),
-    "Tạo hồ sơ", async (values) => {
-      if (!context.confirm("Tạo hồ sơ sinh viên cho tài khoản đã chọn?")) return;
-      await context.api.request("/students", { method: "POST", body: values });
-      await refresh();
-    }, context, "create-student"));
-  section.append(create);
-  if (!students.length) section.append(element("p", "Không có sinh viên phù hợp."));
-  for (const student of students) {
+
+  // Search bar card
+  const searchForm = makeForm(
+    [{ name: "q", label: "Tìm kiếm sinh viên (tên, mã SV, email)", value: q, required: false }],
+    "Tìm kiếm",
+    async (values) => renderStudents(container, context, values.q.trim()),
+    context
+  );
+  section.append(searchForm);
+
+  // Add student collapsible card
+  const addBox = element("details");
+  addBox.append(element("summary", "Thêm sinh viên mới"));
+  addBox.append(
+    makeForm(
+      [
+        { name: "email", label: "Email", type: "email" },
+        { name: "password", label: "Mật khẩu", type: "password" },
+        { name: "student_code", label: "Mã sinh viên" },
+        { name: "full_name", label: "Họ và tên" },
+        { name: "cccd", label: "Số CCCD" },
+        { name: "date_of_birth", label: "Ngày sinh", type: "date" },
+        { name: "gender", label: "Giới tính", choices: [["MALE", "Nam"], ["FEMALE", "Nữ"]] },
+        { name: "phone_number", label: "Số điện thoại" },
+        { name: "address", label: "Địa chỉ" },
+        { name: "faculty", label: "Khoa" },
+        { name: "class_name", label: "Lớp" },
+        { name: "cohort", label: "Khóa" },
+      ],
+      "Tạo hồ sơ",
+      async (values) => {
+        await context.api.request("/students", { method: "POST", body: values });
+        await renderStudents(container, context, q);
+      },
+      context
+    )
+  );
+  section.append(addBox);
+
+  section.append(element("h2", `Danh sách sinh viên (${students.length})`));
+  if (!students.length) {
+    section.append(element("p", "Không tìm thấy sinh viên phù hợp."));
+    return;
+  }
+
+  for (const s of students) {
     const card = element("article", undefined, "record");
-    card.append(element("h2", `${student.student_code} – ${student.full_name}`));
-    if (student.cccd) card.append(element("p", `CCCD: ${student.cccd}`));
-    const edit = element("details");
-    edit.append(element("summary", "Xem và chỉnh sửa"));
-    let loaded = false;
-    edit.addEventListener("toggle", async () => {
-      if (!edit.open || loaded) return;
-      loaded = true;
-      const state = element("p", "Đang tải...");
-      state.setAttribute("role", "status");
-      edit.append(state);
-      try {
-        const result = await context.api.request(`/students/${encodeURIComponent(student.id)}`);
-        const current = result.student;
-        state.remove();
-        edit.append(makeForm([
-          ...studentFields(current), { name: "reason", label: "Lý do thay đổi", type: "textarea" }
-        ], "Lưu hồ sơ", async (values) => {
-          if (!values.reason.trim()) throw new Error("Vui lòng nhập lý do thay đổi.");
-          if (!context.confirm("Cập nhật hồ sơ sinh viên?")) return;
-          await context.api.request(`/students/${encodeURIComponent(student.id)}`, {
-            method: "PATCH", body: { ...values, reason: values.reason.trim(), expected_version: current.version_id }
+    const head = element("div", undefined, "record-head");
+    const left = element("div");
+    left.append(
+      element("h3", s.full_name, "record-title"),
+      element("div", `${s.student_code} · ${s.email || "—"}`, "record-sub mono")
+    );
+    const right = element("div", undefined, "actions");
+    right.style.margin = "0";
+    right.append(statusBadge("ACTIVE", enumLabel(s.gender)));
+    head.append(left, right);
+
+    card.append(
+      head,
+      infoGrid([
+        ["Ngày sinh", formatDate(s.date_of_birth)],
+        ["Số điện thoại", s.phone_number || s.phone],
+        ["CCCD (ẩn)", s.cccd_masked || "—"],
+        ["Khoa / Lớp", `${s.faculty || "—"} · ${s.class_name || "—"}`],
+        ["Khóa", s.cohort],
+        ["Địa chỉ", s.address],
+      ])
+    );
+
+    // Single-row actions: Chỉnh sửa thông tin | Xóa mềm
+    const actionRow = element("div", undefined, "inline-action-row");
+    const editBtn = element("button", "Chỉnh sửa thông tin", "action-tab-btn");
+    editBtn.type = "button";
+    const editPanel = element("div", undefined, "action-tab-panel");
+    editPanel.hidden = true;
+    editPanel.append(
+      makeForm(
+        [
+          { name: "full_name", label: "Họ và tên", value: s.full_name || "" },
+          { name: "phone_number", label: "Số điện thoại", value: s.phone_number || s.phone || "" },
+          { name: "address", label: "Địa chỉ", value: s.address || "" },
+          { name: "faculty", label: "Khoa", value: s.faculty || "" },
+          { name: "class_name", label: "Lớp", value: s.class_name || "" },
+          { name: "cohort", label: "Khóa", value: s.cohort || "" },
+          { name: "reason", label: "Lý do chỉnh sửa" },
+        ],
+        "Lưu thay đổi",
+        async (values) => {
+          await context.api.request(`/students/${encodeURIComponent(s.id)}`, {
+            method: "PATCH",
+            body: { ...values, expected_version: s.version_id ?? s.version ?? 1 },
           });
-          await refresh();
-        }, context));
-      } catch (error) {
-        state.setAttribute("role", "alert");
-        showError(state, error, context);
-        loaded = false;
-      }
+          await renderStudents(container, context, q);
+        },
+        context
+      )
+    );
+    editBtn.addEventListener("click", () => {
+      const open = editPanel.hidden;
+      editPanel.hidden = !open;
+      editBtn.classList.toggle("active", open);
     });
-    card.append(edit);
-    card.append(actionButton("Xóa mềm", async () => {
-      const reason = reasonFor(context, "Lý do xóa hồ sơ sinh viên:");
-      if (!reason || !context.confirm("Xóa mềm hồ sơ sinh viên?")) return;
-      await context.api.request(`/students/${encodeURIComponent(student.id)}`, {
-        method: "DELETE", body: { expected_version: student.version_id, reason }
-      });
-      await refresh();
-    }, context));
-    if (context.auth.user?.role === "ADMIN") {
-      const roles = element("details");
-      roles.append(element("summary", "Quản lý vai trò"), makeForm([
-        { name: "role", label: "Vai trò", choices: [["STUDENT", "Sinh viên"], ["MANAGER", "Quản lý"]] },
-        { name: "reason", label: "Lý do thay đổi", type: "textarea" }
-      ], "Cập nhật vai trò", async (values) => {
-        if (!values.reason.trim()) throw new Error("Vui lòng nhập lý do thay đổi.");
-        if (!context.confirm("Thay đổi vai trò tài khoản?")) return;
-        await context.api.request(`/auth/users/${encodeURIComponent(student.user_id)}/role`, {
-          method: "PATCH", body: { role: values.role, reason: values.reason.trim() }
+
+    const delBtn = actionButton(
+      "Xóa mềm",
+      async () => {
+        const reason = reasonFor(context, `Lý do xóa mềm sinh viên ${s.student_code}:`);
+        if (!reason || !context.confirm("Xác nhận xóa mềm hồ sơ sinh viên này?")) return;
+        await context.api.request(`/students/${encodeURIComponent(s.id)}`, {
+          method: "DELETE",
+          body: { expected_version: s.version_id ?? s.version ?? 1, reason },
         });
-        await refresh();
-      }, context, "change-role"));
-      card.append(roles);
-    }
+        await renderStudents(container, context, q);
+      },
+      context
+    );
+    delBtn.classList.add("btn-danger-ghost");
+
+    actionRow.append(editBtn, delBtn);
+    card.append(actionRow, editPanel);
     section.append(card);
   }
 }
