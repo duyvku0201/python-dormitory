@@ -1,31 +1,73 @@
-import { element, startPage } from "./student-ui.js";
+import { element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
 
-export async function renderTrash(container, context, entityType = "") {
-  const { section, loading } = startPage(container, "Thùng rác");
-  const query = entityType ? `?entity_type=${encodeURIComponent(entityType)}` : "";
+export async function renderTrash(container, context, filterType = "") {
+  const { section, loading } = startPage(container, "Thùng rác dữ liệu");
+  const query = filterType ? `?entity_type=${encodeURIComponent(filterType)}` : "";
   const { items } = await context.api.request(`/trash${query}`);
   loading.remove();
-  section.append(makeForm([{
-    name: "entity_type", label: "Loại dữ liệu", required: false, value: entityType,
-    choices: [["", "Tất cả"], ["STUDENT", "Sinh viên"], ["ZONE", "Khu"],
-      ["FLOOR", "Tầng"], ["ROOM", "Phòng"]]
-  }], "Lọc", async (values) => renderTrash(container, context, values.entity_type), context));
-  if (!items.length) section.append(element("p", "Thùng rác trống."));
+
+  section.append(
+    makeForm(
+      [
+        {
+          name: "entity_type",
+          label: "Loại dữ liệu",
+          value: filterType,
+          required: false,
+          choices: [
+            ["", "Tất cả"],
+            ["student", "Sinh viên"],
+            ["zone", "Khu"],
+            ["floor", "Tầng"],
+            ["room", "Phòng"],
+          ],
+        },
+      ],
+      "Lọc thùng rác",
+      async (values) => renderTrash(container, context, values.entity_type),
+      context
+    )
+  );
+
+  section.append(element("h2", `Bản ghi đã xóa mềm (${(items || []).length})`));
+  if (!items?.length) {
+    section.append(element("p", "Thùng rác hiện đang trống."));
+    return;
+  }
+
   for (const item of items) {
     const card = element("article", undefined, "record");
-    card.append(element("p", `${enumLabel(item.entity_type)}: ${item.label}`));
-    card.append(actionButton("Khôi phục", async () => {
-      const reason = reasonFor(context, "Lý do khôi phục:");
-      if (!reason || !context.confirm("Khôi phục bản ghi này?")) return;
-      const body = { reason };
-      if (item.version_id !== null && item.version_id !== undefined) body.expected_version = item.version_id;
-      await context.api.request(`/trash/${encodeURIComponent(item.entity_type)}/${encodeURIComponent(item.id)}/restore`, {
-        method: "POST", body
-      });
-      await renderTrash(container, context, entityType);
-    }, context));
+    const head = element("div", undefined, "record-head");
+    const left = element("div");
+    left.append(
+      element("h3", item.label || item.name || item.code || item.id, "record-title"),
+      element("div", `Mã: ${item.id}`, "record-sub mono")
+    );
+    head.append(left, statusBadge("CANCELLED", enumLabel(item.entity_type)));
+
+    card.append(
+      head,
+      infoGrid([
+        ["Ngày xóa", formatDate(item.deleted_at)],
+        ["Lý do xóa", item.reason || "—"],
+      ])
+    );
+
+    const actions = element("div", undefined, "record-actions");
+    actions.append(
+      actionButton("Khôi phục dữ liệu", async () => {
+        const reason = reasonFor(context, "Nhập lý do khôi phục:");
+        if (!reason) return;
+        await context.api.request(`/trash/${encodeURIComponent(item.entity_type)}/${encodeURIComponent(item.id)}/restore`, {
+          method: "POST",
+          body: { reason },
+        });
+        await renderTrash(container, context, filterType);
+      }, context)
+    );
+    card.append(actions);
     section.append(card);
   }
 }
