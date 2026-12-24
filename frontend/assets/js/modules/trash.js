@@ -1,11 +1,18 @@
-import { element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { element, fetchPage, formatDate, infoGrid, paginationControls, startPage, statusBadge } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
 
-export async function renderTrash(container, context, filterType = "") {
+const PAGE_SIZE = 20;
+
+export async function renderTrash(container, context, filterType = "", page = 1) {
   const { section, loading } = startPage(container, "Thùng rác dữ liệu");
   const query = filterType ? `?entity_type=${encodeURIComponent(filterType)}` : "";
-  const { items } = await context.api.request(`/trash${query}`);
+  const { items, total, page: currentPage, pageSize } = await fetchPage(
+    context.api,
+    `/trash${query}`,
+    page,
+    PAGE_SIZE
+  );
   loading.remove();
 
   section.append(
@@ -31,7 +38,7 @@ export async function renderTrash(container, context, filterType = "") {
     )
   );
 
-  section.append(element("h2", `Bản ghi đã xóa mềm (${(items || []).length})`));
+  section.append(element("h2", `Bản ghi đã xóa mềm (${total})`));
   if (!items?.length) {
     section.append(element("p", "Thùng rác hiện đang trống."));
     return;
@@ -73,4 +80,12 @@ export async function renderTrash(container, context, filterType = "") {
     card.append(actions);
     section.append(card);
   }
+  section.append(
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderTrash(container, context, filterType, nextPage),
+    })
+  );
 }

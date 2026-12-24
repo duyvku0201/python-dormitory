@@ -1,10 +1,31 @@
-import { allPages, element, failureMessage, feedback, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { allPages, element, failureMessage, feedback, formatDate, formatVND, infoGrid, startPage, statusBadge } from "./student-ui.js";
 import { enumLabel } from "../localization.js";
+
+function paymentSummary(invoices) {
+  const active = (invoices || []).filter((i) => i.status !== "VOID");
+  if (!active.length) return "Chưa có hóa đơn";
+  const paid = active.filter((i) => i.status === "PAID");
+  const paidTotal = paid.reduce((sum, i) => sum + Number(i.amount ?? 0), 0);
+  if (paid.length === active.length) return `Đã thanh toán (${formatVND(paidTotal)})`;
+  if (paid.length > 0) return `Thanh toán một phần (${paid.length}/${active.length} hóa đơn)`;
+  return `Chưa thanh toán (0/${active.length} hóa đơn)`;
+}
 
 export async function renderContract(container, context) {
   const { section, loading } = startPage(container, "Hợp đồng và phòng");
-  const contracts = await allPages(context.api, "/contracts");
+  const [contracts, invoices] = await Promise.all([
+    allPages(context.api, "/contracts"),
+    allPages(context.api, "/invoices"),
+  ]);
   loading.remove();
+
+  const invoicesByContract = new Map();
+  for (const inv of invoices) {
+    if (!inv.contract_id) continue;
+    const list = invoicesByContract.get(inv.contract_id) || [];
+    list.push(inv);
+    invoicesByContract.set(inv.contract_id, list);
+  }
 
   if (!contracts.length) {
     section.append(element("p", "Bạn chưa có hợp đồng lưu trú nào."));
@@ -28,6 +49,7 @@ export async function renderContract(container, context) {
         ["Kỳ nội trú", contract.stay_period_id],
         ["Ngày bắt đầu", formatDate(contract.starts_on)],
         ["Ngày kết thúc", formatDate(contract.ends_on)],
+        ["Thanh toán", paymentSummary(invoicesByContract.get(contract.id))],
         ["Phiên bản", contract.version_id ?? "—"],
       ])
     );

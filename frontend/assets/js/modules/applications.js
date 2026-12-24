@@ -1,5 +1,7 @@
-import { allPages, element, failureMessage, feedback, formatDate, formatVND, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { allPages, element, failureMessage, feedback, fetchPage, formatDate, formatVND, infoGrid, paginationControls, startPage, statusBadge } from "./student-ui.js";
 import { enumLabel } from "../localization.js";
+
+const PAGE_SIZE = 20;
 
 function splitPeriodInfo(period) {
   const name = String(period?.name || "");
@@ -9,13 +11,14 @@ function splitPeriodInfo(period) {
   return { academicYear, termName };
 }
 
-export async function renderApplications(container, context) {
+export async function renderApplications(container, context, page = 1) {
   const { section, loading } = startPage(container, "Đơn đăng ký nội trú");
-  const [periods, applications, restrictions] = await Promise.all([
+  const [periods, appPage, restrictions] = await Promise.all([
     allPages(context.api, "/periods/registration-open"),
-    allPages(context.api, "/applications"),
+    fetchPage(context.api, "/applications", page, PAGE_SIZE),
     context.api.request("/restrictions?status=ACTIVE"),
   ]);
+  const { items: applications, total, page: currentPage, pageSize } = appPage;
   loading.remove();
 
   if (restrictions.items?.length) {
@@ -96,7 +99,7 @@ export async function renderApplications(container, context) {
   section.append(formCard);
 
   // List of submitted applications
-  section.append(element("h2", "Danh sách đơn đã nộp"));
+  section.append(element("h2", `Danh sách đơn đã nộp (${total})`));
   if (!applications.length) {
     section.append(element("p", "Bạn chưa có đơn đăng ký nào."));
     return;
@@ -147,4 +150,12 @@ export async function renderApplications(container, context) {
     }
     section.append(card);
   }
+  section.append(
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderApplications(container, context, nextPage),
+    })
+  );
 }

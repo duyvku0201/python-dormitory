@@ -1,11 +1,18 @@
-import { allPages, element, formatDate, formatVND, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { element, fetchPage, formatDate, formatVND, infoGrid, paginationControls, startPage, statusBadge } from "./student-ui.js";
 import { makeForm } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
 
-export async function renderPeriods(container, context, statusFilter = "") {
+const PAGE_SIZE = 20;
+
+export async function renderPeriods(container, context, statusFilter = "", page = 1) {
   const { section, loading } = startPage(container, "Kỳ nội trú & biểu phí");
   const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
-  const periods = await allPages(context.api, `/periods${query}`);
+  const { items: periods, total, page: currentPage, pageSize } = await fetchPage(
+    context.api,
+    `/periods${query}`,
+    page,
+    PAGE_SIZE
+  );
   loading.remove();
 
   // Create period form with separated Học kỳ & Năm học dropdowns
@@ -68,7 +75,7 @@ export async function renderPeriods(container, context, statusFilter = "") {
   );
   section.append(createBox);
 
-  section.append(element("h2", `Danh sách kỳ nội trú (${periods.length})`));
+  section.append(element("h2", `Danh sách kỳ nội trú (${total})`));
   if (!periods.length) {
     section.append(element("p", "Chưa có kỳ nội trú nào."));
     return;
@@ -196,4 +203,12 @@ export async function renderPeriods(container, context, statusFilter = "") {
     card.append(actionRow, editPanel, tariffPanel);
     section.append(card);
   }
+  section.append(
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderPeriods(container, context, statusFilter, nextPage),
+    })
+  );
 }

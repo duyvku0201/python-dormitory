@@ -1932,3 +1932,30 @@ body.auth-layout .main-content {
     max-width: 110px;
   }
 }
+
+.pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.pagination-info {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination-bar .button {
+  min-height: 36px;
+  padding: 0.35rem 0.9rem;
+}
+
+.pagination-bar .button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

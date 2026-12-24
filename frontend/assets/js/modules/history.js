@@ -1,4 +1,4 @@
-import { allPages, element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { allPages, element, fetchPage, formatDate, infoGrid, paginationControls, startPage, statusBadge } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
 
@@ -91,10 +91,15 @@ export async function renderHistory(container, context) {
   );
 }
 
-export async function renderAudit(container, context, actionFilter = "") {
+export async function renderAudit(container, context, actionFilter = "", page = 1) {
   const { section, loading } = startPage(container, "Nhật ký kiểm toán");
   const query = actionFilter ? `action=${encodeURIComponent(actionFilter)}` : "";
-  const events = await allPages(context.api, `/audit-events${query ? `?${query}` : ""}`);
+  const { items: events, total, page: currentPage, pageSize } = await fetchPage(
+    context.api,
+    `/audit-events${query ? `?${query}` : ""}`,
+    page,
+    20
+  );
   loading.remove();
 
   section.append(
@@ -106,7 +111,7 @@ export async function renderAudit(container, context, actionFilter = "") {
     )
   );
 
-  section.append(element("h2", `Sự kiện kiểm toán (${events.length})`));
+  section.append(element("h2", `Sự kiện kiểm toán (${total})`));
   if (!events.length) {
     section.append(element("p", "Chưa có sự kiện kiểm toán nào."));
     return;
@@ -138,5 +143,13 @@ export async function renderAudit(container, context, actionFilter = "") {
   }
   table.append(thead, tbody);
   wrap.append(table);
-  section.append(wrap);
+  section.append(
+    wrap,
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderAudit(container, context, actionFilter, nextPage),
+    })
+  );
 }

@@ -151,8 +151,6 @@ class ContractService:
         if contract.status != "PENDING_PAYMENT":
             raise ConflictError("Only pending-payment contracts can be cancelled")
         today = date.today()
-        if today < contract.starts_on + timedelta(days=7):
-            raise ConflictError("Unpaid cancellation is actionable only after seven days")
         invoices = self.repo.list_contract_invoices(contract.id)
         allowed_invoice_statuses = {"UNPAID", "OVERDUE", "PAID"}
         if (
@@ -172,7 +170,8 @@ class ContractService:
         period = self.repo.get_period(contract.stay_period_id)
         if period is None:
             raise LookupError("Stay period not found")
-        effective_on = min(today, period.ends_on)
+        min_end = max(contract.starts_on, room_stay.starts_on) + timedelta(days=1)
+        effective_on = min(max(today, min_end), period.ends_on)
         if effective_on <= room_stay.starts_on:
             raise ConflictError("Cancellation date must be after the reservation start")
 

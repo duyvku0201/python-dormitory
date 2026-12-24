@@ -1,12 +1,15 @@
-import { allPages, element, formatDate, formatVND, startPage, statusBadge } from "./student-ui.js";
+import { element, fetchPage, formatDate, formatVND, paginationControls, startPage, statusBadge } from "./student-ui.js";
 import { enumLabel } from "../localization.js";
 
-export async function renderInvoices(container, context) {
+const PAGE_SIZE = 20;
+
+export async function renderInvoices(container, context, page = 1) {
   const { section, loading } = startPage(container, "Hóa đơn và hạn chế đăng ký");
-  const [invoices, restrictions] = await Promise.all([
-    allPages(context.api, "/invoices"),
+  const [invoicePage, restrictions] = await Promise.all([
+    fetchPage(context.api, "/invoices", page, PAGE_SIZE),
     context.api.request("/restrictions"),
   ]);
+  const { items: invoices, total, page: currentPage, pageSize } = invoicePage;
   loading.remove();
 
   // Summary strip
@@ -19,7 +22,7 @@ export async function renderInvoices(container, context) {
 
   const metrics = element("div", undefined, "metric-grid");
   for (const [label, value] of [
-    ["Tổng hóa đơn", `${invoices.length}`],
+    ["Tổng hóa đơn", `${total}`],
     ["Đã thanh toán", formatVND(totalPaid)],
     ["Cần thanh toán", formatVND(totalUnpaid)],
     ["Hạn chế đang áp dụng", `${(restrictions.items || []).filter((r) => r.status === "ACTIVE").length}`],
@@ -59,7 +62,15 @@ export async function renderInvoices(container, context) {
     }
     table.append(thead, tbody);
     wrap.append(table);
-    section.append(wrap);
+    section.append(
+      wrap,
+      paginationControls({
+        page: currentPage,
+        pageSize,
+        total,
+        onPageChange: (nextPage) => renderInvoices(container, context, nextPage),
+      })
+    );
   }
 
   // Restrictions section

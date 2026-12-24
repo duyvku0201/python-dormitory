@@ -1,6 +1,8 @@
-import { allPages, element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { allPages, element, fetchPage, formatDate, infoGrid, paginationControls, startPage, statusBadge } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
+
+const PAGE_SIZE = 20;
 
 function toIsoDateTime(value) {
   const date = new Date(value);
@@ -8,13 +10,14 @@ function toIsoDateTime(value) {
   return date.toISOString();
 }
 
-export async function renderApplicationReview(container, context, filter = "") {
+export async function renderApplicationReview(container, context, filter = "", page = 1) {
   const { section, loading } = startPage(container, "Xét duyệt đơn nội trú");
   const query = filter ? `?status=${encodeURIComponent(filter)}` : "";
-  const [applications, students] = await Promise.all([
-    allPages(context.api, `/applications${query}`),
+  const [appPage, students] = await Promise.all([
+    fetchPage(context.api, `/applications${query}`, page, PAGE_SIZE),
     allPages(context.api, "/students"),
   ]);
+  const { items: applications, total, page: currentPage, pageSize } = appPage;
   loading.remove();
 
   const studentMap = new Map(students.map((s) => [s.id, s]));
@@ -43,7 +46,7 @@ export async function renderApplicationReview(container, context, filter = "") {
     )
   );
 
-  section.append(element("h2", `Danh sách đơn (${applications.length})`));
+  section.append(element("h2", `Danh sách đơn (${total})`));
   if (!applications.length) {
     section.append(element("p", "Không có đơn đăng ký phù hợp."));
     return;
@@ -155,4 +158,12 @@ export async function renderApplicationReview(container, context, filter = "") {
     }
     section.append(card);
   }
+  section.append(
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderApplicationReview(container, context, filter, nextPage),
+    })
+  );
 }

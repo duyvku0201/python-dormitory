@@ -38,6 +38,43 @@ export async function allPages(api, path) {
   return items;
 }
 
+export async function fetchPage(api, path, page = 1, pageSize = 20) {
+  const separator = path.includes("?") ? "&" : "?";
+  const result = await api.request(`${path}${separator}page=${page}&page_size=${pageSize}`);
+  const items = Array.isArray(result.items) ? result.items : [];
+  return {
+    items,
+    total: Number.isInteger(result.total) ? result.total : items.length,
+    page: Number.isInteger(result.page) ? result.page : page,
+    pageSize: Number.isInteger(result.page_size) ? result.page_size : pageSize,
+  };
+}
+
+export function paginationControls({ page, pageSize, total, onPageChange }) {
+  const totalPages = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
+  const bar = element("nav", undefined, "pagination-bar");
+  bar.setAttribute("aria-label", "Phân trang");
+
+  const prevBtn = element("button", "← Trang trước", "button button-secondary");
+  prevBtn.type = "button";
+  prevBtn.disabled = page <= 1;
+  prevBtn.addEventListener("click", () => {
+    if (page > 1) onPageChange(page - 1);
+  });
+
+  const info = element("span", `Trang ${page} / ${totalPages} (${total} bản ghi)`, "pagination-info");
+
+  const nextBtn = element("button", "Trang sau →", "button button-secondary");
+  nextBtn.type = "button";
+  nextBtn.disabled = page >= totalPages;
+  nextBtn.addEventListener("click", () => {
+    if (page < totalPages) onPageChange(page + 1);
+  });
+
+  bar.append(prevBtn, info, nextBtn);
+  return bar;
+}
+
 export function feedback() {
   const status = element("p");
   status.setAttribute("role", "status");

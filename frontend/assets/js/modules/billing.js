@@ -1,6 +1,8 @@
-import { allPages, element, formatDate, formatVND, startPage, statusBadge } from "./student-ui.js";
+import { allPages, element, fetchPage, formatDate, formatVND, paginationControls, startPage, statusBadge } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
+
+const PAGE_SIZE = 20;
 
 function toIsoDateTime(value) {
   const date = new Date(value);
@@ -8,16 +10,17 @@ function toIsoDateTime(value) {
   return date.toISOString();
 }
 
-export async function renderBilling(container, context) {
+export async function renderBilling(container, context, page = 1) {
   const { section, loading } = startPage(container, "Thu phí & chỉ số điện");
-  const [invoices, rooms, periods, students, contracts, restrictions] = await Promise.all([
-    allPages(context.api, "/invoices"),
+  const [invoicePage, rooms, periods, students, contracts, restrictions] = await Promise.all([
+    fetchPage(context.api, "/invoices", page, PAGE_SIZE),
     allPages(context.api, "/rooms"),
     allPages(context.api, "/periods"),
     allPages(context.api, "/students"),
     allPages(context.api, "/contracts"),
     context.api.request("/restrictions?status=ACTIVE"),
   ]);
+  const { items: invoices, total, page: currentPage, pageSize } = invoicePage;
   loading.remove();
 
   // Horizontal action tabs for Ghi chỉ số điện / Tạo hóa đơn thủ công
@@ -126,7 +129,7 @@ export async function renderBilling(container, context) {
   const totalPending = invoices.filter((i) => ["UNPAID", "OVERDUE"].includes(i.status)).reduce((s, i) => s + Number(i.amount ?? 0), 0);
   const metrics = element("div", undefined, "metric-grid");
   for (const [k, v] of [
-    ["Tổng hóa đơn", String(invoices.length)],
+    ["Tổng hóa đơn", String(total)],
     ["Đã thu đủ", formatVND(totalCollected)],
     ["Còn phải thu", formatVND(totalPending)],
     ["Hạn chế đang mở", String((restrictions.items || []).length)],
@@ -219,5 +222,13 @@ export async function renderBilling(container, context) {
   }
   table.append(thead, tbody);
   wrap.append(table);
-  section.append(wrap);
+  section.append(
+    wrap,
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderBilling(container, context, nextPage),
+    })
+  );
 }

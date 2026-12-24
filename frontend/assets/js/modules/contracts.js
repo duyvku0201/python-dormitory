@@ -1,20 +1,41 @@
-import { allPages, element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { allPages, element, fetchPage, formatDate, formatVND, infoGrid, paginationControls, startPage, statusBadge } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
 
-export async function renderManagerContracts(container, context) {
+const PAGE_SIZE = 20;
+
+function paymentSummary(invoices) {
+  const active = (invoices || []).filter((i) => i.status !== "VOID");
+  if (!active.length) return "Chưa có hóa đơn";
+  const paid = active.filter((i) => i.status === "PAID");
+  const paidTotal = paid.reduce((sum, i) => sum + Number(i.amount ?? 0), 0);
+  if (paid.length === active.length) return `Đã thanh toán (${formatVND(paidTotal)})`;
+  if (paid.length > 0) return `Thanh toán một phần (${paid.length}/${active.length} hóa đơn)`;
+  return `Chưa thanh toán (0/${active.length} hóa đơn)`;
+}
+
+export async function renderManagerContracts(container, context, page = 1) {
   const { section, loading } = startPage(container, "Quản lý hợp đồng");
-  const [contracts, transfers, rooms, students] = await Promise.all([
-    allPages(context.api, "/contracts"),
+  const [contractPage, transfers, rooms, students, invoices] = await Promise.all([
+    fetchPage(context.api, "/contracts", page, PAGE_SIZE),
     allPages(context.api, "/transfer-requests?status=PENDING"),
     allPages(context.api, "/rooms"),
     allPages(context.api, "/students"),
+    allPages(context.api, "/invoices"),
   ]);
+  const { items: contracts, total, page: currentPage, pageSize } = contractPage;
   loading.remove();
 
   const roomMap = new Map(rooms.map((r) => [r.id, r.code]));
   const studentMap = new Map(students.map((s) => [s.id, `${s.student_code} – ${s.full_name}`]));
   const contractMap = new Map(contracts.map((c) => [c.id, c]));
+  const invoicesByContract = new Map();
+  for (const inv of invoices) {
+    if (!inv.contract_id) continue;
+    const list = invoicesByContract.get(inv.contract_id) || [];
+    list.push(inv);
+    invoicesByContract.set(inv.contract_id, list);
+  }
 
   // Pending transfer requests
   section.append(element("h2", `Yêu cầu chuyển phòng chờ duyệt (${transfers.length})`));
@@ -70,7 +91,7 @@ export async function renderManagerContracts(container, context) {
   }
 
   // Contracts list
-  section.append(element("h2", `Danh sách hợp đồng (${contracts.length})`));
+  section.append(element("h2", `Danh sách hợp đồng (${total})`));
   if (!contracts.length) {
     section.append(element("p", "Chưa có hợp đồng lưu trú nào."));
     return;
@@ -87,23 +108,70 @@ export async function renderManagerContracts(container, context) {
     );
     head.append(left, statusBadge(c.status, enumLabel(c.status)));
 
+    const contractInvoices = invoicesByContract.get(c.id) || [];
+    const unpaidInvoices = contractInvoices.filter((i) => i.status === "UNPAID" || i.status === "OVERDUE");
+
     card.append(
       head,
       infoGrid([
         ["Kỳ nội trú", c.stay_period_id],
         ["Ngày bắt đầu", formatDate(c.starts_on)],
         ["Ngày kết thúc", formatDate(c.ends_on)],
+        ["Thanh toán", paymentSummary(contractInvoices)],
         ["Phiên bản", c.version_id ?? "—"],
       ])
     );
 
     const actionRow = element("div", undefined, "inline-action-row");
+    const payBtn = element("button", "Đánh dấu đã thanh toán", "action-tab-btn");
+    payBtn.type = "button";
     const checkoutBtn = element("button", "Checkout (Trả phòng)", "action-tab-btn");
     checkoutBtn.type = "button";
     const termBtn = element("button", "Chấm dứt hợp đồng", "action-tab-btn btn-danger-ghost");
     termBtn.type = "button";
-    const cancelBtn = element("button", "Hủy quá hạn 7 ngày", "action-tab-btn");
+    const cancelBtn = element("button", "Hủy chưa thanh toán", "action-tab-btn");
     cancelBtn.type = "button";
+
+    const payPanel = element("div", undefined, "action-tab-panel");
+    payPanel.hidden = true;
+    if (unpaidInvoices.length) {
+      const list = element("ul");
+      for (const inv of unpaidInvoices) {
+        list.append(element("li", `${enumLabel(inv.type)}: ${formatVND(inv.amount)} (${enumLabel(inv.status)})`));
+      }
+      payPanel.append(
+        element("p", `Hóa đơn chưa thanh toán (${unpaidInvoices.length}):`),
+        list,
+        makeForm(
+          [
+            {
+              name: "paid_at",
+              label: "Ngày giờ thanh toán",
+              type: "datetime-local",
+              value: new Date().toISOString().slice(0, 16),
+            },
+          ],
+          "Xác nhận đã thanh toán",
+          async (values) => {
+            const paidDate = new Date(values.paid_at);
+            if (!values.paid_at || Number.isNaN(paidDate.getTime())) {
+              throw new Error("Ngày giờ thanh toán không hợp lệ.");
+            }
+            const paidAtIso = paidDate.toISOString();
+            for (const inv of unpaidInvoices) {
+              await context.api.request(`/invoices/${encodeURIComponent(inv.id)}/record-payment`, {
+                method: "POST",
+                body: { expected_version: inv.version_id, paid_at: paidAtIso },
+              });
+            }
+            await renderManagerContracts(container, context);
+          },
+          context
+        )
+      );
+    } else {
+      payPanel.append(element("p", "Không có hóa đơn chưa thanh toán (UNPAID/OVERDUE) gắn với hợp đồng này."));
+    }
 
     const checkoutPanel = element("div", undefined, "action-tab-panel");
     checkoutPanel.hidden = true;
@@ -168,7 +236,7 @@ export async function renderManagerContracts(container, context) {
     cancelPanel.hidden = true;
     cancelPanel.append(
       makeForm(
-        [{ name: "reason", label: "Lý do hủy quá hạn 7 ngày" }],
+        [{ name: "reason", label: "Lý do hủy hợp đồng chưa thanh toán" }],
         "Xác nhận hủy",
         async (values) => {
           const { application } = await context.api.request(`/applications/${encodeURIComponent(c.application_id)}`);
@@ -188,20 +256,32 @@ export async function renderManagerContracts(container, context) {
 
     const togglePanel = (btn, panel) => {
       const open = panel.hidden;
-      [checkoutPanel, termPanel, cancelPanel].forEach((p) => { p.hidden = true; });
-      [checkoutBtn, termBtn, cancelBtn].forEach((b) => b.classList.remove("active"));
+      [payPanel, checkoutPanel, termPanel, cancelPanel].forEach((p) => { p.hidden = true; });
+      [payBtn, checkoutBtn, termBtn, cancelBtn].forEach((b) => b.classList.remove("active"));
       if (open) {
         panel.hidden = false;
         btn.classList.add("active");
       }
     };
 
+    payBtn.addEventListener("click", () => togglePanel(payBtn, payPanel));
     checkoutBtn.addEventListener("click", () => togglePanel(checkoutBtn, checkoutPanel));
     termBtn.addEventListener("click", () => togglePanel(termBtn, termPanel));
     cancelBtn.addEventListener("click", () => togglePanel(cancelBtn, cancelPanel));
 
+    if (unpaidInvoices.length || c.status === "PENDING_PAYMENT") {
+      actionRow.append(payBtn);
+    }
     actionRow.append(checkoutBtn, termBtn, cancelBtn);
-    card.append(actionRow, checkoutPanel, termPanel, cancelPanel);
+    card.append(actionRow, payPanel, checkoutPanel, termPanel, cancelPanel);
     section.append(card);
   }
+  section.append(
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderManagerContracts(container, context, nextPage),
+    })
+  );
 }

@@ -1,11 +1,17 @@
-import { allPages, element, formatDate, infoGrid, startPage, statusBadge } from "./student-ui.js";
+import { element, fetchPage, infoGrid, paginationControls, startPage } from "./student-ui.js";
 import { actionButton, makeForm, reasonFor } from "./manager-ui.js";
-import { enumLabel } from "../localization.js";
 
-export async function renderStudents(container, context, q = "") {
+const PAGE_SIZE = 20;
+
+export async function renderStudents(container, context, q = "", page = 1) {
   const { section, loading } = startPage(container, "Quản lý sinh viên");
   const query = q ? `?search=${encodeURIComponent(q)}` : "";
-  const students = await allPages(context.api, `/students${query}`);
+  const { items: students, total, page: currentPage, pageSize } = await fetchPage(
+    context.api,
+    `/students${query}`,
+    page,
+    PAGE_SIZE
+  );
   loading.remove();
 
   // Search bar card
@@ -45,7 +51,7 @@ export async function renderStudents(container, context, q = "") {
   );
   section.append(addBox);
 
-  section.append(element("h2", `Danh sách sinh viên (${students.length})`));
+  section.append(element("h2", `Danh sách sinh viên (${total})`));
   if (!students.length) {
     section.append(element("p", "Không tìm thấy sinh viên phù hợp."));
     return;
@@ -128,4 +134,12 @@ export async function renderStudents(container, context, q = "") {
     card.append(actionRow, editPanel);
     section.append(card);
   }
+  section.append(
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderStudents(container, context, q, nextPage),
+    })
+  );
 }
