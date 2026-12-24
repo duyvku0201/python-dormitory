@@ -491,7 +491,7 @@ CREATE UNIQUE INDEX uq_contract_transfers_pending_contract ON contract_transfers
 
 UPDATE alembic_version SET version_num='0002_contract_transfers' WHERE alembic_version.version_num = '0001_initial_schema';
 
--- Mật khẩu mẫu cho cả ba tài khoản: Test1234!
+-- Mật khẩu mẫu cho các tài khoản phát triển/minh họa: Test1234!
 INSERT INTO user_accounts (id, email_normalized, password_hash, role, status)
 SELECT gen_random_uuid(), email, 
        'scrypt:32768:8:1$fYjbBBIKEUA0mvje$11b62d1e9caff533a4c3c369136711273dafa33be7121b37d34bc8020b7b9088a567099dce367acc1f2b1e69f00ef9040c46168a11ee68f226cef2df656bde4c',
@@ -499,22 +499,37 @@ SELECT gen_random_uuid(), email,
 FROM (VALUES
     ('admin@example.com', 'ADMIN'),
     ('manager@example.com', 'MANAGER'),
-    ('student@example.com', 'STUDENT')
+    ('student@example.com', 'STUDENT'),
+    ('sv.vku.sample@vku.udn.vn', 'STUDENT')
 ) AS sample_accounts(email, role);
 
 INSERT INTO students (
     id, user_id, student_code, cccd, full_name, date_of_birth, gender,
     phone_number, address, faculty, class_name, academic_year
 )
-SELECT gen_random_uuid(), id, 'SVTEST001', '000000000001', 'Sinh viên mẫu',
-       DATE '2004-01-01', 'MALE', '0000000000', 'Địa chỉ mẫu',
-       'Công nghệ thông tin', 'LOPTEST', '2022-2026'
+SELECT gen_random_uuid(), id, '24IT000', '048206000101', 'Trần Quốc Bảo',
+       DATE '2006-03-15', 'MALE', '0905123400', 'Thôn 2, Hòa Vang, TP. Đà Nẵng',
+       'Khoa Khoa học Máy tính', '24GIT01', '2024-2028'
+FROM user_accounts
+WHERE email_normalized = 'sv.vku.sample@vku.udn.vn';
+
+INSERT INTO students (
+    id, user_id, student_code, cccd, full_name, date_of_birth, gender,
+    phone_number, address, faculty, class_name, academic_year
+)
+SELECT gen_random_uuid(), id, '24NS000', '048206000102', 'Nguyễn Thảo Vy',
+       DATE '2006-08-22', 'FEMALE', '0935123401', 'Xã Điện Nam Bắc, Điện Bàn, Quảng Nam',
+       'Khoa Kinh tế số và Thương mại điện tử', '24NS01', '2024-2028'
 FROM user_accounts
 WHERE email_normalized = 'student@example.com';
 
 INSERT INTO zones (id, code, name, status)
-SELECT gen_random_uuid(), building::text, 'Tòa ' || building, 'ACTIVE'
-FROM generate_series(1, 3) AS building;
+SELECT gen_random_uuid(), z.code, z.name, 'ACTIVE'
+FROM (VALUES
+    ('KHU_A', 'Khu A - KTX VKU (Hòa Quý)'),
+    ('KHU_B', 'Khu B - KTX VKU'),
+    ('KHU_C', 'Khu C - KTX VKU')
+) AS z(code, name);
 
 INSERT INTO floors (id, zone_id, code, name, status)
 SELECT gen_random_uuid(), z.id, floor_number::text, 'Tầng ' || floor_number, 'ACTIVE'
@@ -523,7 +538,7 @@ CROSS JOIN generate_series(1, 5) AS floor_number;
 
 INSERT INTO rooms (id, floor_id, code, capacity, operational_status)
 SELECT gen_random_uuid(), f.id,
-       f.code || lpad(room_number::text, 2, '0') || '-' || z.code,
+       z.code || '-T' || f.code || '-P' || lpad(room_number::text, 2, '0'),
        4, 'ACTIVE'
 FROM floors AS f
 JOIN zones AS z ON z.id = f.zone_id
@@ -543,4 +558,3 @@ SELECT gen_random_uuid(), 'STUDENT', id, version_id, 1, to_jsonb(students)
 FROM students;
 
 COMMIT;
-
