@@ -60,9 +60,13 @@ export async function renderTrash(container, context, filterType = "") {
       actionButton("Khôi phục dữ liệu", async () => {
         const reason = reasonFor(context, "Nhập lý do khôi phục:");
         if (!reason) return;
+        const body = { reason };
+        if (item.version_id !== null && item.version_id !== undefined) {
+          body.expected_version = item.version_id;
+        }
         await context.api.request(`/trash/${encodeURIComponent(item.entity_type)}/${encodeURIComponent(item.id)}/restore`, {
           method: "POST",
-          body: { reason },
+          body,
         });
         await renderTrash(container, context, filterType);
       }, context)

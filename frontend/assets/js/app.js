@@ -30,6 +30,7 @@ const nav = document.querySelector("#navigation");
 const sessionLabel = document.querySelector("#session-label");
 const sessionActions = document.querySelector("#session-actions");
 const topbarTitle = document.querySelector("#topbar-title");
+const topbarMeta = document.querySelector(".topbar-meta");
 const sidebar = document.querySelector("#sidebar");
 const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
 let router;
@@ -191,6 +192,9 @@ function syncLayout() {
   const current = (location.hash.slice(1) || "/").split("?")[0];
   const isAuthPage = ["/login", "/register"].includes(current) || (current === "/" && !auth.user);
   document.body.classList.toggle("auth-layout", isAuthPage);
+  if (topbarMeta) {
+    topbarMeta.hidden = Boolean(auth.user);
+  }
   if (topbarTitle) {
     topbarTitle.textContent = ROUTE_TITLES[current] || "Quản lý ký túc xá";
   }
