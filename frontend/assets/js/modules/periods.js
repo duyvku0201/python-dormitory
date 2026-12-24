@@ -37,6 +37,16 @@ export async function renderPeriods(container, context, statusFilter = "") {
         { name: "ends_on", label: "Ngày kết thúc", type: "date" },
         { name: "room_total_price", label: "Giá phòng/kỳ (VNĐ)", type: "number" },
         { name: "water_fee_per_student", label: "Phí nước/SV/kỳ (VNĐ)", type: "number" },
+        {
+          name: "status",
+          label: "Trạng thái",
+          value: "DRAFT",
+          choices: [
+            ["DRAFT", "Bản nháp"],
+            ["OPEN", "Mở đăng ký"],
+            ["CLOSED", "Đã đóng"],
+          ],
+        },
       ],
       "Tạo kỳ nội trú",
       async (values) => {
@@ -48,6 +58,7 @@ export async function renderPeriods(container, context, statusFilter = "") {
             ends_on: values.ends_on,
             room_total_price: values.room_total_price,
             water_fee_per_student: values.water_fee_per_student,
+            status: values.status,
           },
         });
         await renderPeriods(container, context, statusFilter);
@@ -92,6 +103,20 @@ export async function renderPeriods(container, context, statusFilter = "") {
 
     const editPanel = element("div", undefined, "action-tab-panel");
     editPanel.hidden = true;
+    const statusChoices =
+      period.status === "CLOSED"
+        ? [["CLOSED", "Đã đóng"]]
+        : period.status === "OPEN"
+          ? [
+              ["OPEN", "Mở đăng ký"],
+              ["CLOSED", "Đã đóng"],
+            ]
+          : [
+              ["DRAFT", "Bản nháp"],
+              ["OPEN", "Mở đăng ký"],
+              ["CLOSED", "Đã đóng"],
+            ];
+
     editPanel.append(
       makeForm(
         [
@@ -99,6 +124,7 @@ export async function renderPeriods(container, context, statusFilter = "") {
           { name: "ends_on", label: "Ngày kết thúc", type: "date", value: period.ends_on || "" },
           { name: "room_total_price", label: "Giá phòng/kỳ (VNĐ)", type: "number", value: period.room_total_price || "" },
           { name: "water_fee_per_student", label: "Phí nước/SV/kỳ (VNĐ)", type: "number", value: period.water_fee_per_student || "" },
+          { name: "status", label: "Trạng thái", value: period.status || "DRAFT", choices: statusChoices },
           { name: "reason", label: "Lý do chỉnh sửa" },
         ],
         "Lưu thay đổi",

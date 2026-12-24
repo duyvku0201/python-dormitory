@@ -38,36 +38,21 @@ export async function renderApplications(container, context) {
   if (!periods.length) {
     formCard.append(element("p", "Hiện chưa có kỳ nội trú nào mở đăng ký."));
   } else {
-    const enriched = periods.map((p) => ({ ...p, ...splitPeriodInfo(p) }));
-
     const form = element("form");
 
-    const termLabel = element("label", "Học kỳ");
-    const termSelect = element("select");
-    termSelect.name = "term_code";
-    termSelect.required = true;
-    for (const [val, text] of [
-      ["HK1", "Học kỳ 1"],
-      ["HK2", "Học kỳ 2"],
-      ["HKH", "Học kỳ hè"],
-    ]) {
-      const opt = element("option", text);
-      opt.value = val;
-      termSelect.append(opt);
+    const periodLabel = element("label", "Kỳ nội trú đang mở");
+    const periodSelect = element("select");
+    periodSelect.name = "stay_period_id";
+    periodSelect.required = true;
+    for (const p of periods) {
+      const opt = element(
+        "option",
+        `${p.name} (${formatDate(p.starts_on)} – ${formatDate(p.ends_on)})`
+      );
+      opt.value = p.id;
+      periodSelect.append(opt);
     }
-    termLabel.append(termSelect);
-
-    const yearLabel = element("label", "Năm học");
-    const yearSelect = element("select");
-    yearSelect.name = "academic_year";
-    yearSelect.required = true;
-    for (const y of ["2025–2026", "2026–2027", "2027–2028"]) {
-      const opt = element("option", y);
-      opt.value = y;
-      if (y === "2026–2027") opt.selected = true;
-      yearSelect.append(opt);
-    }
-    yearLabel.append(yearSelect);
+    periodLabel.append(periodSelect);
 
     const capLabel = element("label", "Sức chứa mong muốn");
     const capSelect = element("select");
@@ -82,7 +67,7 @@ export async function renderApplications(container, context) {
     const submit = element("button", "Gửi đơn đăng ký", "button");
     submit.type = "submit";
     const { status, error } = feedback();
-    form.append(termLabel, yearLabel, capLabel, submit, status, error);
+    form.append(periodLabel, capLabel, submit, status, error);
     formCard.append(form);
 
     form.addEventListener("submit", async (e) => {
@@ -91,17 +76,10 @@ export async function renderApplications(container, context) {
       error.textContent = "";
       submit.disabled = true;
       try {
-        const termNeedle = termSelect.value === "HK1" ? "1" : termSelect.value === "HK2" ? "2" : "hè";
-        const matched = enriched.find(
-          (p) => p.academicYear === yearSelect.value && p.termName.toLowerCase().includes(termNeedle)
-        );
-        if (!matched) {
-          throw new Error("Học kỳ và năm học bạn chọn hiện chưa mở đăng ký.");
-        }
         await context.api.request("/applications", {
           method: "POST",
           body: {
-            stay_period_id: matched.id,
+            stay_period_id: periodSelect.value,
             desired_capacity: Number(capSelect.value),
           },
         });
