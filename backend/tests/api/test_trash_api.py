@@ -124,3 +124,34 @@ def test_manager_can_list_trash_and_restore_respecting_parent_state(db_app, db_c
 
     with db_app.app_context():
         assert db.session.get(Room, uuid.UUID(ctx["room_id"])).is_deleted is False
+
+
+def test_restore_versioned_entity_without_expected_version_uses_current_version(db_app, db_client):
+    ctx = _seed_deleted_facilities(db_app)
+    _login_as(db_client, ctx["manager_id"], "MANAGER")
+
+    assert (
+        db_client.post(
+            f"/api/v1/trash/ZONE/{ctx['zone_id']}/restore",
+            json={"reason": "Restore zone"},
+        ).status_code
+        == 200
+    )
+    assert (
+        db_client.post(
+            f"/api/v1/trash/FLOOR/{ctx['floor_id']}/restore",
+            json={"reason": "Restore floor"},
+        ).status_code
+        == 200
+    )
+
+    r_resp = db_client.post(
+        f"/api/v1/trash/ROOM/{ctx['room_id']}/restore",
+        json={"reason": "Restore room without expected_version"},
+    )
+    assert r_resp.status_code == 200
+    assert r_resp.get_json()["version_id"] == 3
+    assert r_resp.get_json()["is_deleted"] is False
+
+    with db_app.app_context():
+        assert db.session.get(Room, uuid.UUID(ctx["room_id"])).is_deleted is False

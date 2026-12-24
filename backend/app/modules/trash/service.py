@@ -171,15 +171,18 @@ class TrashService:
             parent_is_deleted = floor is None or floor.is_deleted
 
         current_version = getattr(entity, "version_id", None)
-        if current_version is not None and expected_version is None:
-            raise ValueError("expected_version is required for versioned entities")
+        effective_expected_version = (
+            expected_version
+            if expected_version is not None
+            else (current_version if current_version is not None else 1)
+        )
 
         return restore_entity(
             session=self.session,
             entity=entity,
             entity_type=normalized,
             actor_id=verified["id"],
-            expected_version=expected_version if expected_version is not None else 1,
+            expected_version=effective_expected_version,
             reason=reason.strip(),
             parent_is_deleted=parent_is_deleted,
         )
