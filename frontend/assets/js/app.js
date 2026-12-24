@@ -188,13 +188,110 @@ function getNavGroups() {
   return groups;
 }
 
+const USER_CHEVRON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+
+function closeUserDropdown() {
+  document.querySelector(".user-menu.open")?.classList.remove("open");
+  const trigger = document.querySelector(".user-menu-trigger");
+  if (trigger) trigger.setAttribute("aria-expanded", "false");
+}
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".user-menu")) closeUserDropdown();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeUserDropdown();
+});
+
+function renderTopbarMeta(roleText) {
+  if (!topbarMeta) return;
+  topbarMeta.hidden = false;
+  topbarMeta.replaceChildren();
+
+  if (!auth.user) {
+    const login = document.createElement("a");
+    login.className = "topbar-link";
+    login.href = "#/login";
+    login.textContent = "Đăng nhập";
+    const reg = document.createElement("a");
+    reg.className = "topbar-link";
+    reg.href = "#/register";
+    reg.textContent = "Đăng ký";
+    topbarMeta.append(login, reg);
+    return;
+  }
+
+  const displayName = auth.user.full_name || auth.user.email || roleText;
+  const menu = document.createElement("div");
+  menu.className = "user-menu";
+
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "user-menu-trigger";
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  const nameSpan = document.createElement("span");
+  nameSpan.className = "user-menu-name";
+  nameSpan.textContent = displayName;
+  const iconSpan = document.createElement("span");
+  iconSpan.className = "user-menu-icon";
+  iconSpan.innerHTML = USER_CHEVRON_SVG;
+  trigger.append(nameSpan, iconSpan);
+
+  const dropdown = document.createElement("div");
+  dropdown.className = "user-dropdown";
+  dropdown.setAttribute("role", "menu");
+
+  const info = document.createElement("div");
+  info.className = "user-dropdown-info";
+  const strong = document.createElement("strong");
+  strong.textContent = displayName;
+  const sub = document.createElement("span");
+  sub.textContent = auth.user.email ? `${auth.user.email} · ${roleText}` : roleText;
+  info.append(strong, sub);
+  dropdown.append(info);
+
+  if (auth.user.role === "STUDENT") {
+    const profileLink = document.createElement("a");
+    profileLink.className = "user-dropdown-item";
+    profileLink.href = "#/profile";
+    profileLink.textContent = "Hồ sơ cá nhân";
+    profileLink.addEventListener("click", closeUserDropdown);
+    dropdown.append(profileLink);
+  }
+
+  const logoutBtn = document.createElement("button");
+  logoutBtn.type = "button";
+  logoutBtn.className = "user-dropdown-item is-danger";
+  logoutBtn.setAttribute("role", "menuitem");
+  logoutBtn.textContent = "Đăng xuất";
+  logoutBtn.addEventListener("click", async () => {
+    logoutBtn.disabled = true;
+    try {
+      await logout(context);
+      closeUserDropdown();
+    } catch (error) {
+      sessionLabel.textContent = `Không thể đăng xuất: ${errorLabel(error)}`;
+      sessionLabel.setAttribute("role", "alert");
+      logoutBtn.disabled = false;
+    }
+  });
+  dropdown.append(logoutBtn);
+
+  trigger.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = menu.classList.toggle("open");
+    trigger.setAttribute("aria-expanded", String(open));
+  });
+
+  menu.append(trigger, dropdown);
+  topbarMeta.append(menu);
+}
+
 function syncLayout() {
   const current = (location.hash.slice(1) || "/").split("?")[0];
   const isAuthPage = ["/login", "/register"].includes(current) || (current === "/" && !auth.user);
   document.body.classList.toggle("auth-layout", isAuthPage);
-  if (topbarMeta) {
-    topbarMeta.hidden = Boolean(auth.user);
-  }
   if (topbarTitle) {
     topbarTitle.textContent = ROUTE_TITLES[current] || "Quản lý ký túc xá";
   }
@@ -208,7 +305,7 @@ function renderNavigation() {
   const roleText = auth.user
     ? auth.user.role === "STUDENT" ? "Sinh viên" : auth.user.role === "ADMIN" ? "Quản trị viên" : "Quản lý"
     : "Khách";
-  sessionLabel.textContent = auth.user?.full_name ? `${auth.user.full_name} · ${roleText}` : roleText;
+  sessionLabel.textContent = roleText;
 
   for (const group of getNavGroups()) {
     const section = document.createElement("div");
@@ -231,24 +328,7 @@ function renderNavigation() {
     nav.append(section);
   }
 
-  if (auth.user) {
-    const button = document.createElement("button");
-    button.className = "nav-button";
-    button.type = "button";
-    button.textContent = "Đăng xuất";
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      try {
-        await logout(context);
-      } catch (error) {
-        sessionLabel.textContent = `Không thể đăng xuất: ${errorLabel(error)}`;
-        sessionLabel.setAttribute("role", "alert");
-        button.disabled = false;
-      }
-    });
-    sessionActions.append(button);
-  }
-
+  renderTopbarMeta(roleText);
   syncLayout();
 }
 

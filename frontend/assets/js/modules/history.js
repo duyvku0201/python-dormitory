@@ -44,24 +44,25 @@ export async function renderHistory(container, context) {
           return;
         }
         const path = `/history/${encodeURIComponent(values.type)}/${encodeURIComponent(targetId)}`;
-        const { items: versions } = await context.api.request(`${path}/versions`);
+        const { items: versions, current_version: currentVersion } = await context.api.request(`${path}/versions?page=1&page_size=100`);
         resultsBox.append(element("h2", `Các phiên bản của ${enumLabel(values.type)} · ${targetId}`));
         if (!versions?.length) {
           resultsBox.append(element("p", "Chưa có bản ghi phiên bản nào."));
           return;
         }
         for (const v of versions) {
+          const versionNo = v.version_no ?? v.version_number ?? v.version;
           const card = element("article", undefined, "record");
           const head = element("div", undefined, "record-head");
           head.append(
-            element("h3", `Phiên bản v${v.version_number ?? v.version}`, "record-title"),
+            element("h3", `Phiên bản v${versionNo}`, "record-title"),
             statusBadge("INFO", formatDate(v.created_at))
           );
           card.append(
             head,
             infoGrid([
-              ["Người thực hiện", v.actor_id || "—"],
-              ["Lý do thay đổi", v.reason || "—"],
+              ["Người thực hiện", v.actor_id || v.changed_by || "—"],
+              ["Lý do thay đổi", v.reason || v.change_reason || "—"],
             ])
           );
           const actions = element("div", undefined, "record-actions");
@@ -71,7 +72,11 @@ export async function renderHistory(container, context) {
               if (!reason) return;
               await context.api.request(`${path}/restore`, {
                 method: "POST",
-                body: { version_number: v.version_number ?? v.version, reason },
+                body: {
+                  version_no: versionNo,
+                  expected_version: currentVersion ?? versionNo,
+                  reason,
+                },
               });
               resultsBox.prepend(element("p", "Đã khôi phục thành phiên bản mới.", "success"));
             }, context)
