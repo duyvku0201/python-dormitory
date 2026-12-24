@@ -1,13 +1,44 @@
-import { element, failureMessage, feedback, formatDate, startPage, statusBadge } from "./student-ui.js";
+import { element, failureMessage, feedback, fetchPage, formatDate, paginationControls, startPage, statusBadge } from "./student-ui.js";
+import { makeForm } from "./manager-ui.js";
 import { enumLabel } from "../localization.js";
 
-export async function renderAnnouncements(container, context) {
+const PAGE_SIZE = 20;
+
+export async function renderAnnouncements(container, context, statusFilter = "", page = 1) {
   const isStaff = ["ADMIN", "MANAGER"].includes(context.auth.user?.role);
   const { section, loading } = startPage(container, "Thông báo");
-  const { items } = await context.api.request("/announcements");
+  const query = isStaff && statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
+  const { items, total, page: currentPage, pageSize } = await fetchPage(
+    context.api,
+    `/announcements${query}`,
+    page,
+    PAGE_SIZE
+  );
   loading.remove();
 
   if (isStaff) {
+    section.append(
+      makeForm(
+        [
+          {
+            name: "status",
+            label: "Lọc theo trạng thái",
+            value: statusFilter,
+            required: false,
+            choices: [
+              ["", "Tất cả"],
+              ["DRAFT", "Bản nháp"],
+              ["PUBLISHED", "Đã đăng"],
+              ["ARCHIVED", "Lưu trữ"],
+            ],
+          },
+        ],
+        "Lọc thông báo",
+        async (values) => renderAnnouncements(container, context, values.status, 1),
+        context
+      )
+    );
+
     const createCard = element("details");
     createCard.append(element("summary", "Soạn thông báo mới"));
     const form = element("form");
@@ -45,7 +76,7 @@ export async function renderAnnouncements(container, context) {
           method: "POST",
           body: { title: titleInput.value.trim(), body: bodyInput.value.trim() },
         });
-        await renderAnnouncements(container, context);
+        await renderAnnouncements(container, context, statusFilter, 1);
       } catch (err) {
         fb.error.textContent = failureMessage(err);
       } finally {
@@ -54,26 +85,33 @@ export async function renderAnnouncements(container, context) {
     });
   }
 
-  section.append(element("h2", "Danh sách thông báo"));
-  if (!items?.length) {
+  section.append(element("h2", `Danh sách thông báo (${total})`));
+  if (!items.length) {
     section.append(element("p", "Hiện chưa có thông báo nào."));
     return;
   }
 
   for (const notice of items) {
-    const details = element("details", undefined, `notice-card${notice.is_read === false && !isStaff ? " is-unread" : ""}`);
-    const summary = element("summary");
+    const card = element("article", undefined, `record${notice.is_read === false && !isStaff ? " is-unread" : ""}`);
+    const head = element("div", undefined, "record-head");
     const left = element("div");
     left.append(
-      element("div", notice.title),
-      element("div", notice.published_at ? `Ngày đăng: ${formatDate(notice.published_at)}` : "Bản nháp chưa đăng", "record-sub")
+      element("h3", notice.title, "record-title"),
+      element(
+        "div",
+        notice.published_at ? `Ngày đăng: ${formatDate(notice.published_at)}` : "Bản nháp chưa đăng",
+        "record-sub"
+      )
     );
     const right = element("div");
     right.append(statusBadge(notice.status, enumLabel(notice.status)));
-    summary.append(left, right);
+    head.append(left, right);
 
+    const details = element("details");
+    details.append(element("summary", "Xem nội dung"));
     const body = element("div", undefined, "notice-body");
     body.append(element("p", notice.body || ""));
+    details.append(body);
 
     const actions = element("div", undefined, "record-actions");
     const fb = feedback();
@@ -84,7 +122,8 @@ export async function renderAnnouncements(container, context) {
       readBtn.addEventListener("click", async () => {
         try {
           await context.api.request(`/announcements/${encodeURIComponent(notice.id)}/read`, { method: "POST", body: {} });
-          details.classList.remove("is-unread");
+          card.classList.remove("is-unread");
+          readBtn.remove();
           fb.status.className = "success";
           fb.status.textContent = "Đã đánh dấu đã đọc.";
         } catch (err) {
@@ -100,7 +139,7 @@ export async function renderAnnouncements(container, context) {
       pubBtn.addEventListener("click", async () => {
         try {
           await context.api.request(`/announcements/${encodeURIComponent(notice.id)}/publish`, { method: "POST", body: {} });
-          await renderAnnouncements(container, context);
+          await renderAnnouncements(container, context, statusFilter, currentPage);
         } catch (err) {
           fb.error.textContent = failureMessage(err);
         }
@@ -108,13 +147,13 @@ export async function renderAnnouncements(container, context) {
       actions.append(pubBtn);
     }
 
-    if (isStaff && notice.status === "PUBLISHED") {
+    if (isStaff && (notice.status === "DRAFT" || notice.status === "PUBLISHED")) {
       const arcBtn = element("button", "Lưu trữ", "button button-secondary");
       arcBtn.type = "button";
       arcBtn.addEventListener("click", async () => {
         try {
           await context.api.request(`/announcements/${encodeURIComponent(notice.id)}/archive`, { method: "POST", body: {} });
-          await renderAnnouncements(container, context);
+          await renderAnnouncements(container, context, statusFilter, currentPage);
         } catch (err) {
           fb.error.textContent = failureMessage(err);
         }
@@ -122,11 +161,19 @@ export async function renderAnnouncements(container, context) {
       actions.append(arcBtn);
     }
 
+    card.append(head, details);
     if (actions.childNodes.length) {
       actions.append(fb.status, fb.error);
-      body.append(actions);
+      card.append(actions);
     }
-    details.append(summary, body);
-    section.append(details);
+    section.append(card);
   }
+  section.append(
+    paginationControls({
+      page: currentPage,
+      pageSize,
+      total,
+      onPageChange: (nextPage) => renderAnnouncements(container, context, statusFilter, nextPage),
+    })
+  );
 }
