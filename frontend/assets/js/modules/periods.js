@@ -33,8 +33,8 @@ export async function renderPeriods(container, context, statusFilter = "") {
             ["2027–2028", "2027–2028"],
           ],
         },
-        { name: "start_date", label: "Ngày bắt đầu", type: "date" },
-        { name: "end_date", label: "Ngày kết thúc", type: "date" },
+        { name: "starts_on", label: "Ngày bắt đầu", type: "date" },
+        { name: "ends_on", label: "Ngày kết thúc", type: "date" },
         { name: "room_total_price", label: "Giá phòng/kỳ (VNĐ)", type: "number" },
         { name: "water_fee_per_student", label: "Phí nước/SV/kỳ (VNĐ)", type: "number" },
       ],
@@ -43,8 +43,11 @@ export async function renderPeriods(container, context, statusFilter = "") {
         await context.api.request("/periods", {
           method: "POST",
           body: {
-            ...values,
             name: `${values.term_name} (${values.academic_year})`,
+            starts_on: values.starts_on,
+            ends_on: values.ends_on,
+            room_total_price: values.room_total_price,
+            water_fee_per_student: values.water_fee_per_student,
           },
         });
         await renderPeriods(container, context, statusFilter);
@@ -73,8 +76,8 @@ export async function renderPeriods(container, context, statusFilter = "") {
     card.append(
       head,
       infoGrid([
-        ["Bắt đầu", formatDate(period.start_date)],
-        ["Kết thúc", formatDate(period.end_date)],
+        ["Bắt đầu", formatDate(period.starts_on)],
+        ["Kết thúc", formatDate(period.ends_on)],
         ["Giá phòng / kỳ", formatVND(period.room_total_price)],
         ["Phí nước / SV / kỳ", formatVND(period.water_fee_per_student)],
       ])
@@ -92,16 +95,17 @@ export async function renderPeriods(container, context, statusFilter = "") {
     editPanel.append(
       makeForm(
         [
-          { name: "start_date", label: "Ngày bắt đầu", type: "date", value: period.start_date || "" },
-          { name: "end_date", label: "Ngày kết thúc", type: "date", value: period.end_date || "" },
+          { name: "starts_on", label: "Ngày bắt đầu", type: "date", value: period.starts_on || "" },
+          { name: "ends_on", label: "Ngày kết thúc", type: "date", value: period.ends_on || "" },
           { name: "room_total_price", label: "Giá phòng/kỳ (VNĐ)", type: "number", value: period.room_total_price || "" },
           { name: "water_fee_per_student", label: "Phí nước/SV/kỳ (VNĐ)", type: "number", value: period.water_fee_per_student || "" },
+          { name: "reason", label: "Lý do chỉnh sửa" },
         ],
         "Lưu thay đổi",
         async (values) => {
           await context.api.request(`/periods/${encodeURIComponent(period.id)}`, {
             method: "PATCH",
-            body: { ...values, expected_version: period.version_id ?? period.version ?? 1 },
+            body: values,
           });
           await renderPeriods(container, context, statusFilter);
         },
