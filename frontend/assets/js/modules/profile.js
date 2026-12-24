@@ -14,14 +14,13 @@ export async function renderProfile(container, context) {
     element("h2", student.full_name || "Sinh viên", "record-title"),
     element("div", `Mã sinh viên: ${student.student_code || "—"}`, "record-sub mono")
   );
-  head.append(headLeft, statusBadge(student.status || "ACTIVE", enumLabel(student.status || "ACTIVE")));
+  head.append(headLeft);
   identityCard.append(
     head,
     infoGrid([
-      ["Email", student.email],
       ["Giới tính", enumLabel(student.gender)],
       ["Ngày sinh", formatDate(student.date_of_birth)],
-      ["Số CCCD", student.cccd_masked || "Đã ẩn"],
+      ["Số CCCD", student.cccd || "—"],
       ["Khoa", student.faculty],
       ["Lớp", student.class_name],
       ["Khóa học", student.academic_year],
@@ -41,7 +40,7 @@ export async function renderProfile(container, context) {
   phoneInput.type = "tel";
   phoneInput.name = "phone_number";
   phoneInput.required = true;
-  phoneInput.value = student.phone_number || student.phone || "";
+  phoneInput.value = student.phone_number || "";
   phoneLabel.append(phoneInput);
 
   const addrLabel = element("label", "Địa chỉ thường trú");
@@ -68,12 +67,12 @@ export async function renderProfile(container, context) {
       const result = await context.api.request("/students/me", {
         method: "PATCH",
         body: {
-          expected_version: student.version_id ?? student.version ?? 1,
+          expected_version: student.version_id,
           phone_number: phoneInput.value.trim(),
           address: addrInput.value.trim(),
         },
       });
-      student.version = result.student?.version ?? (student.version || 1) + 1;
+      student.version_id = result.student?.version_id ?? student.version_id + 1;
       status.className = "success";
       status.textContent = "Đã cập nhật thông tin liên hệ.";
     } catch (failure) {

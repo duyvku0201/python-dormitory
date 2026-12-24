@@ -12,10 +12,10 @@ export async function renderInvoices(container, context) {
   // Summary strip
   const totalUnpaid = invoices
     .filter((i) => i.status === "UNPAID" || i.status === "OVERDUE")
-    .reduce((sum, i) => sum + Number(i.amount ?? i.total_amount ?? 0), 0);
+    .reduce((sum, i) => sum + Number(i.amount ?? 0), 0);
   const totalPaid = invoices
     .filter((i) => i.status === "PAID")
-    .reduce((sum, i) => sum + Number(i.amount ?? i.total_amount ?? 0), 0);
+    .reduce((sum, i) => sum + Number(i.amount ?? 0), 0);
 
   const metrics = element("div", undefined, "metric-grid");
   for (const [label, value] of [
@@ -47,10 +47,10 @@ export async function renderInvoices(container, context) {
     for (const inv of invoices) {
       const tr = element("tr");
       const idTd = element("td", inv.id, "mono");
-      const typeTd = element("td", enumLabel(inv.invoice_type || inv.type || "—"));
-      const amtTd = element("td", formatVND(inv.amount ?? inv.total_amount));
+      const typeTd = element("td", enumLabel(inv.type || "—"));
+      const amtTd = element("td", formatVND(inv.amount));
       amtTd.style.fontWeight = "600";
-      const dueTd = element("td", formatDate(inv.due_date));
+      const dueTd = element("td", formatDate(inv.due_at));
       const paidTd = element("td", formatDate(inv.paid_at));
       const statusTd = element("td");
       statusTd.append(statusBadge(inv.status, enumLabel(inv.status)));
@@ -73,10 +73,10 @@ export async function renderInvoices(container, context) {
     const card = element("article", undefined, "record");
     const head = element("div", undefined, "record-head");
     head.append(
-      element("strong", `Hạn chế liên quan hóa đơn ${r.invoice_id || "—"}`),
+      element("strong", `Hạn chế liên quan hóa đơn ${r.source_invoice_id || "—"}`),
       statusBadge(r.status, enumLabel(r.status))
     );
-    card.append(head, element("p", r.reason || "—"));
+    card.append(head, element("p", `Ngày tạo: ${formatDate(r.created_at)}`));
     section.append(card);
   }
 }

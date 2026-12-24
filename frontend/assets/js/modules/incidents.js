@@ -62,7 +62,7 @@ export async function renderIncidents(container, context) {
     const left = element("div");
     left.append(
       element("h3", `Sự cố #${incident.id}`, "record-title mono"),
-      element("div", `Phòng: ${incident.room_id || "—"} · Ngày tạo: ${formatDate(incident.created_at)}`, "record-sub")
+      element("div", `Ngày tạo: ${formatDate(incident.created_at)}`, "record-sub")
     );
     head.append(left, statusBadge(incident.status, enumLabel(incident.status)));
 
@@ -72,7 +72,7 @@ export async function renderIncidents(container, context) {
     const actions = element("div", undefined, "record-actions");
     const fb = feedback();
 
-    if (isStaff && incident.status !== "CLOSED") {
+    if (isStaff && incident.status !== "CLOSED" && incident.status !== "RESOLVED") {
       const nextStatus = incident.status === "SUBMITTED" ? "RECEIVED" : incident.status === "RECEIVED" ? "IN_PROGRESS" : "RESOLVED";
       const nextLabel = nextStatus === "RECEIVED" ? "Tiếp nhận" : nextStatus === "IN_PROGRESS" ? "Đang xử lý" : "Đánh dấu đã sửa";
       const transBtn = element("button", nextLabel, "button");

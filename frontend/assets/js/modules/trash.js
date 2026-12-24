@@ -42,7 +42,7 @@ export async function renderTrash(container, context, filterType = "") {
     const head = element("div", undefined, "record-head");
     const left = element("div");
     left.append(
-      element("h3", item.label || item.name || item.code || item.id, "record-title"),
+      element("h3", item.label || item.id, "record-title"),
       element("div", `Mã: ${item.id}`, "record-sub mono")
     );
     head.append(left, statusBadge("CANCELLED", enumLabel(item.entity_type)));
@@ -51,7 +51,6 @@ export async function renderTrash(container, context, filterType = "") {
       head,
       infoGrid([
         ["Ngày xóa", formatDate(item.deleted_at)],
-        ["Lý do xóa", item.reason || "—"],
       ])
     );
 

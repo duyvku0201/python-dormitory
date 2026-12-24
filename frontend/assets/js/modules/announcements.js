@@ -73,7 +73,7 @@ export async function renderAnnouncements(container, context) {
     summary.append(left, right);
 
     const body = element("div", undefined, "notice-body");
-    body.append(element("p", notice.body || notice.content || ""));
+    body.append(element("p", notice.body || ""));
 
     const actions = element("div", undefined, "record-actions");
     const fb = feedback();

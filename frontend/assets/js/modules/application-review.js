@@ -55,7 +55,7 @@ export async function renderApplicationReview(container, context, filter = "") {
     const head = element("div", undefined, "record-head");
     const left = element("div");
     left.append(
-      element("h3", stu ? `${stu.full_name} (${stu.student_code})` : app.student_name || app.student_id, "record-title"),
+      element("h3", stu ? `${stu.full_name} (${stu.student_code})` : app.student?.full_name || app.student_id, "record-title"),
       element("div", `Mã đơn: ${app.id}`, "record-sub mono")
     );
     head.append(left, statusBadge(app.status, enumLabel(app.status)));
@@ -65,9 +65,7 @@ export async function renderApplicationReview(container, context, filter = "") {
       infoGrid([
         ["Kỳ nội trú", app.stay_period_name || app.stay_period_id || "—"],
         ["Sức chứa mong muốn", `${app.desired_capacity || "—"} người`],
-        ["Khu ưu tiên", app.preferred_zone_id || "Không yêu cầu"],
         ["Ngày nộp", formatDate(app.submitted_at)],
-        ["Phòng đã gán", app.assigned_room_id || "Chưa gán"],
       ])
     );
 

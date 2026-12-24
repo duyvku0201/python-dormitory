@@ -43,8 +43,7 @@ export async function renderContract(container, context) {
       roomSelect.name = "target_room_id";
       roomSelect.required = true;
       for (const r of rooms || []) {
-        const occ = Number(r.occupancy ?? 0);
-        const opt = element("option", `${r.code} (${occ}/${r.capacity} chỗ)`);
+        const opt = element("option", `${r.code} (${r.capacity} chỗ)`);
         opt.value = r.id;
         roomSelect.append(opt);
       }

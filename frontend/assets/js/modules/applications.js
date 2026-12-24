@@ -4,8 +4,8 @@ import { enumLabel } from "../localization.js";
 function splitPeriodInfo(period) {
   const name = String(period?.name || "");
   const yearMatch = name.match(/(\d{4}\s*[–-]\s*\d{4})/);
-  const academicYear = period?.academic_year || (yearMatch ? yearMatch[1].replace(/\s+/g, "") : "2026–2027");
-  const termName = period?.term_name || name.replace(/\s*\(\d{4}\s*[–-]\s*\d{4}\)\s*/, "").trim() || name;
+  const academicYear = yearMatch ? yearMatch[1].replace(/\s+/g, "") : "—";
+  const termName = name.replace(/\s*\(\d{4}\s*[–-]\s*\d{4}\)\s*/, "").trim() || name;
   return { academicYear, termName };
 }
 
@@ -103,7 +103,7 @@ export async function renderApplications(container, context) {
   }
 
   for (const app of applications) {
-    const periodId = app.stay_period_id ?? app.period_id;
+    const periodId = app.stay_period_id;
     const period = periods.find((p) => p.id === periodId);
     const { academicYear, termName } = splitPeriodInfo(period || { name: app.stay_period_name || periodId });
     const card = element("article", undefined, "record");
@@ -121,7 +121,6 @@ export async function renderApplications(container, context) {
         ["Học kỳ", termName],
         ["Sức chứa mong muốn", `${app.desired_capacity || "—"} người`],
         ["Ngày nộp", formatDate(app.submitted_at)],
-        ["Phòng được duyệt", app.assigned_room_id || "Chưa phân bổ"],
         ["Giá phòng tham khảo", period ? formatVND(period.room_total_price) : "—"],
       ])
     );
@@ -136,7 +135,7 @@ export async function renderApplications(container, context) {
         try {
           await context.api.request(`/applications/${encodeURIComponent(app.id)}/cancel`, {
             method: "POST",
-            body: { expected_version: app.version_id ?? app.version ?? 1 },
+            body: { expected_version: app.version_id },
           });
           await renderApplications(container, context);
         } catch (err) {

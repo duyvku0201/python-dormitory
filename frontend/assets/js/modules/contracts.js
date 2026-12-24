@@ -36,7 +36,7 @@ export async function renderManagerContracts(container, context) {
         head,
         infoGrid([
           ["Mã yêu cầu", tr.id],
-          ["Ngày gửi", formatDate(tr.created_at || tr.requested_at)],
+          ["Ngày gửi", formatDate(tr.created_at)],
           ["Lý do sinh viên", tr.reason],
         ])
       );
@@ -111,7 +111,7 @@ export async function renderManagerContracts(container, context) {
       makeForm(
         [
           { name: "effective_on", label: "Ngày hiệu lực", type: "date" },
-          { name: "end_kwh", label: "Chỉ số điện chốt", type: "number" },
+          { name: "closing_meter_kwh", label: "Chỉ số điện chốt", type: "number" },
           { name: "reason", label: "Lý do / Ghi chú" },
         ],
         "Xác nhận Checkout",
@@ -121,7 +121,7 @@ export async function renderManagerContracts(container, context) {
             body: {
               expected_version: c.version_id,
               effective_on: values.effective_on,
-              end_kwh: Number(values.end_kwh),
+              closing_meter_kwh: Number(values.closing_meter_kwh),
               reason: values.reason.trim(),
             },
           });
@@ -137,6 +137,14 @@ export async function renderManagerContracts(container, context) {
       makeForm(
         [
           { name: "effective_on", label: "Ngày hiệu lực", type: "date" },
+          {
+            name: "termination_type",
+            label: "Loại chấm dứt",
+            choices: [
+              ["EXPIRED", "Hết hạn"],
+              ["VIOLATION", "Vi phạm"],
+            ],
+          },
           { name: "reason", label: "Lý do chấm dứt" },
         ],
         "Xác nhận chấm dứt",
@@ -146,6 +154,7 @@ export async function renderManagerContracts(container, context) {
             body: {
               expected_version: c.version_id,
               effective_on: values.effective_on,
+              termination_type: values.termination_type,
               reason: values.reason.trim(),
             },
           });
@@ -162,10 +171,12 @@ export async function renderManagerContracts(container, context) {
         [{ name: "reason", label: "Lý do hủy quá hạn 7 ngày" }],
         "Xác nhận hủy",
         async (values) => {
+          const { application } = await context.api.request(`/applications/${encodeURIComponent(c.application_id)}`);
           await context.api.request(`/contracts/${encodeURIComponent(c.id)}/confirm-cancel`, {
             method: "POST",
             body: {
               expected_version: c.version_id,
+              application_expected_version: application.version_id,
               reason: values.reason.trim(),
             },
           });

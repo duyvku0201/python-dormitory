@@ -51,7 +51,7 @@ export async function renderHistory(container, context) {
           return;
         }
         for (const v of versions) {
-          const versionNo = v.version_no ?? v.version_number ?? v.version;
+          const versionNo = v.version_no;
           const card = element("article", undefined, "record");
           const head = element("div", undefined, "record-head");
           head.append(
@@ -61,8 +61,8 @@ export async function renderHistory(container, context) {
           card.append(
             head,
             infoGrid([
-              ["Người thực hiện", v.actor_id || v.changed_by || "—"],
-              ["Lý do thay đổi", v.reason || v.change_reason || "—"],
+              ["Người thực hiện", v.actor_id || "—"],
+              ["Lý do thay đổi", v.reason || "—"],
             ])
           );
           const actions = element("div", undefined, "record-actions");
@@ -129,10 +129,10 @@ export async function renderAudit(container, context, actionFilter = "") {
     tr.append(
       actTd,
       element("td", enumLabel(ev.entity_type || "—")),
-      element("td", ev.entity_id || "—", "mono"),
+      element("td", ev.record_id || "—", "mono"),
       element("td", ev.actor_id || "—", "mono"),
       element("td", ev.reason || "—"),
-      element("td", formatDate(ev.created_at))
+      element("td", formatDate(ev.occurred_at))
     );
     tbody.append(tr);
   }

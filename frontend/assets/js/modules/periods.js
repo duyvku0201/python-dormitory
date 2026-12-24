@@ -146,14 +146,17 @@ export async function renderPeriods(container, context, statusFilter = "") {
       tariffList,
       makeForm(
         [
-          { name: "effective_month", label: "Tháng áp dụng", type: "date" },
+          { name: "effective_month", label: "Tháng áp dụng", type: "month" },
           { name: "unit_price", label: "Đơn giá (VNĐ/kWh)", type: "number" },
         ],
         "Thêm đơn giá điện",
         async (values) => {
           await context.api.request(`/periods/${encodeURIComponent(period.id)}/tariffs`, {
             method: "POST",
-            body: values,
+            body: {
+              effective_month: `${values.effective_month}-01`,
+              unit_price: values.unit_price,
+            },
           });
           await renderPeriods(container, context, statusFilter);
         },
