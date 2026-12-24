@@ -24,7 +24,7 @@ from app.services.unit_of_work import bump_version
 from app.services.versioning import build_snapshot, record_version
 
 STUDENT_SELF_EDITABLE_FIELDS = frozenset({"phone_number", "address"})
-MANAGER_EDITABLE_FIELDS = frozenset({"student_code", "full_name", "cccd", "phone_number", "address", "gender", "faculty", "class_name"})
+MANAGER_EDITABLE_FIELDS = frozenset({"student_code", "full_name", "cccd", "phone_number", "address", "gender", "faculty", "class_name", "academic_year"})
 
 
 class StudentService:

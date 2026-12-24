@@ -34,7 +34,7 @@ export async function renderStudents(container, context, q = "") {
         { name: "address", label: "Địa chỉ" },
         { name: "faculty", label: "Khoa" },
         { name: "class_name", label: "Lớp" },
-        { name: "cohort", label: "Khóa" },
+        { name: "academic_year", label: "Khóa" },
       ],
       "Tạo hồ sơ",
       async (values) => {
@@ -72,7 +72,7 @@ export async function renderStudents(container, context, q = "") {
         ["Số điện thoại", s.phone_number || s.phone],
         ["CCCD (ẩn)", s.cccd_masked || "—"],
         ["Khoa / Lớp", `${s.faculty || "—"} · ${s.class_name || "—"}`],
-        ["Khóa", s.cohort],
+        ["Khóa", s.academic_year],
         ["Địa chỉ", s.address],
       ])
     );
@@ -91,7 +91,7 @@ export async function renderStudents(container, context, q = "") {
           { name: "address", label: "Địa chỉ", value: s.address || "" },
           { name: "faculty", label: "Khoa", value: s.faculty || "" },
           { name: "class_name", label: "Lớp", value: s.class_name || "" },
-          { name: "cohort", label: "Khóa", value: s.cohort || "" },
+          { name: "academic_year", label: "Khóa", value: s.academic_year || "" },
           { name: "reason", label: "Lý do chỉnh sửa" },
         ],
         "Lưu thay đổi",

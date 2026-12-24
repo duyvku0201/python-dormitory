@@ -24,7 +24,7 @@ export async function renderProfile(container, context) {
       ["Số CCCD", student.cccd_masked || "Đã ẩn"],
       ["Khoa", student.faculty],
       ["Lớp", student.class_name],
-      ["Khóa học", student.cohort],
+      ["Khóa học", student.academic_year],
     ])
   );
   section.append(identityCard);
